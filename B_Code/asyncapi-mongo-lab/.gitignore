@@ -1,0 +1,17 @@
+.env
+node_modules/
+logs/
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+
+./test-data/
+./data/database-part1/*
+
+# Generated / output
+server.log
+all-entities-data.json
+*-out.txt
+*-output.txt
+*-result.txt
+*.backup

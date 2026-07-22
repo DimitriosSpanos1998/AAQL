@@ -1,0 +1,45 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\definecolor{navybox}{RGB}{28,54,90}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  box/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=2.4cm, minimum height=0.95cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white,
+             minimum width=2.4cm, minimum height=0.95cm, align=center},
+  phasebox/.style={rectangle, rounded corners=3pt, draw=violet!55, fill=violet!12,
+                   minimum width=2.5cm, minimum height=1.2cm, align=center},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt, line cap=round},
+  dash/.style={-{Stealth[length=7pt,width=6pt]}, line width=0.9pt, black!55,
+               dashed, rounded corners=4pt},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt, align=center}
+]
+% ─── main flow ───
+\node[io]  (schema) at (0,0)    {Schema\\object};
+\node[box] (refs)   at (3.1,0)  {\$ref\\resolution};
+\node[box] (norm)   at (6.4,0)  {Composition\\normalisation};
+\node[box] (simple) at (10.0,0) {Simple\\object(s)};
+\node[io]  (sd)     at (13.7,0) {\texttt{SchemaDefinition}\\entries};
+\node[io]  (sp)     at (11.4,-2.3) {\texttt{SchemaProperty}\\entries};
+\node[io]  (si)     at (16.0,-2.3) {\texttt{SchemaItem}\\entries};
+\draw[arr] (schema.east) -- (refs.west);
+\draw[arr] (refs.east)   -- (norm.west);
+\draw[arr] (norm.east)   --  (simple.west);
+\draw[arr] (simple.east) -- (sd.west);
+\draw[arr] (sd.south) -- node[lbl,left,pos=0.55]{properties}  (sp.north);
+\draw[arr] (sd.south) -- node[lbl,right,pos=0.55]{items}      (si.north);
+% ─── composition keyword handling ───
+\node[phasebox] (k1) at (0.6,-5.0)  {\texttt{allOf}\\merge\\subschemas};
+\node[phasebox] (k2) at (3.5,-5.0)  {\texttt{oneOf}\\one object per\\subschema};
+\node[phasebox] (k3) at (6.4,-5.0)  {\texttt{anyOf}\\merged like\\\texttt{allOf}};
+\node[phasebox] (k4) at (9.3,-5.0)  {\texttt{not}\\omitted};
+\node[phasebox] (k5) at (12.2,-5.0) {\texttt{if/then/else}\\rewritten to\\\texttt{oneOf}/\texttt{allOf}};
+\node[phasebox] (k6) at (15.5,-5.0) {\texttt{dependent-}\\\texttt{Schemas}\\merged};
+\draw[draw=violet!55, dashed, rounded corners=5pt] (-1.0,-6.2) rectangle (17.1,-3.9);
+\node[font=\small\bfseries, violet!60] at (8.0,-3.6) {Composition keyword handling};
+\draw[dash] (norm.south) -- (6.4,-3.6);
+\end{tikzpicture}
+\end{document}

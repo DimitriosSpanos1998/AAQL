@@ -1,0 +1,44 @@
+{
+  "asyncapi": "2.6.0",
+  "info": {
+    "title": "Product Catalog MQTT API",
+    "version": "1.0.0",
+    "description": "Sample with semantic annotations for testing AAQL x-kindOf / x-refersTo queries."
+  },
+  "servers": {
+    "production": {
+      "url": "mqtt://broker.example.com:1883",
+      "protocol": "mqtt"
+    }
+  },
+  "defaultContentType": "application/json",
+  "channels": {
+    "catalog/product": {
+      "subscribe": {
+        "message": {
+          "$ref": "#/components/messages/ProductUpdate"
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Product": {
+        "type": "object",
+        "description": "A product in the catalog",
+        "x-kindOf": "https://schema.org/Product",
+        "properties": {
+          "productId": { "type": "string" },
+          "name": { "type": "string" },
+          "price": { "type": "number" }
+        }
+      }
+    },
+    "messages": {
+      "ProductUpdate": {
+        "name": "ProductUpdate",
+        "payload": { "$ref": "#/components/schemas/Product" }
+      }
+    }
+  }
+}

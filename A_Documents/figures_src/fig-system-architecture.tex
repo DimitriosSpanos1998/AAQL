@@ -1,0 +1,38 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\definecolor{navybox}{RGB}{28,54,90}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  box/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=3cm, minimum height=0.95cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white,
+             minimum width=3.4cm, minimum height=0.95cm, align=center},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt, line cap=round},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt, align=center}
+]
+\draw[rounded corners=5pt, draw=violet!55, fill=violet!8] (0,-4.6) rectangle (4.4,0.8);
+\node[font=\bfseries] at (2.2,0.45) {MongoDB};
+\draw[rounded corners=5pt, draw=violet!55, fill=violet!8] (5.6,-4.6) rectangle (9.4,0.8);
+\node[font=\bfseries] at (7.5,0.45) {Server};
+\node[box] (meta) at (2.2,-0.7) {\texttt{asyncapi\_metadata}};
+\node[box] (orig) at (2.2,-2.9) {\texttt{asyncapi\_originals}};
+\node[box] (trans) at (7.5,-0.7) {AAQL\\Translator};
+\node[box] (ins)   at (7.5,-2.1) {Description\\Insertion};
+\node[box] (retr)  at (7.5,-3.7) {Description\\Retrieval};
+\node[io]  (qin)   at (12.4,-0.7) {\textbf{Input:}\\AAQL query};
+\node[io]  (din)   at (12.4,-2.1) {\textbf{Input:}\\AsyncAPI description};
+\node[io]  (idin)  at (12.4,-3.7) {\textbf{Input:}\\id};
+\node[io]  (out)   at (12.4,-5.6) {\textbf{Output:}\\Query results /\\AsyncAPI description};
+\draw[arr] (qin.west)  -- (trans.east);
+\draw[arr] (din.west)  -- (ins.east);
+\draw[arr] (idin.west) -- (retr.east);
+\draw[arr] (trans.west) -- node[lbl,above]{query}  (meta.east);
+\draw[arr] (ins.west)   -- node[lbl,above,pos=0.6]{insert} (meta.south);
+\draw[arr] (ins.west)   -- node[lbl,below,pos=0.6]{insert} (orig.east);
+\draw[arr] (retr.west)  -- node[lbl,above,pos=0.55]{query} (orig.south);
+\draw[arr] (7.5,-4.6) -- (7.5,-5.6) -- (out.west);
+\end{tikzpicture}
+\end{document}

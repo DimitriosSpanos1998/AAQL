@@ -1,0 +1,2649 @@
+\documentclass[12pt, a4paper]{report}
+\usepackage[LGR,T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[main=english,greek]{babel}
+\usepackage{lmodern}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\usepackage{pdflscape}
+\definecolor{navybox}{RGB}{28,54,90}
+\geometry{a4paper, top=2.5cm, bottom=2.5cm, left=3cm, right=2.5cm}
+\graphicspath{{./}{C:/Users/jimsp/Desktop/Simple Querying Service for AsyncAPI/}}
+
+\begin{document}
+
+% ════════════════════════════════════════════════════════════════════════════
+% COVER PAGE
+% ════════════════════════════════════════════════════════════════════════════
+\begin{titlepage}
+\centering
+
+{\small\textsc{Technical University of Crete}}\\[0.3em]
+{\small\textsc{School of Electrical and Computer Engineering}}
+
+\vspace{1.5cm}
+
+\includegraphics[width=0.25\textwidth]{tuc_logo.png}
+
+\vspace{1.5cm}
+
+{\large\bfseries Simple querying service for}\\[0.4em]
+{\large\bfseries AsyncAPI descriptions with}\\[0.4em]
+{\large\bfseries Semantic Web extensions}
+
+\vspace{1.2cm}
+
+{\normalsize by}
+
+\vspace{0.4cm}
+
+{\normalsize Dimitrios Spanos}
+
+\vspace{2.5cm}
+
+{\small A thesis submitted in fulfillment of}\\[0.2em]
+{\small the requirements for the degree of}\\[0.2em]
+{\small Diploma in Electrical and Computer Engineering}
+
+\vspace{1.0cm}
+
+{\normalsize May 2026}
+
+\vfill
+
+{\small\textsc{Thesis Committee}}\\[0.6em]
+{\small Prof.\ Euripides G.M.\ Petrakis, \textit{Supervisor}}\\[0.2em]
+{\small Prof.\ Antonios Deligiannakis}\\[0.2em]
+{\small Prof.\ Georgios Chalkiadakis}
+
+\end{titlepage}
+% ════════════════════════════════════════════════════════════════════════════
+% ABSTRACT
+% ════════════════════════════════════════════════════════════════════════════
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+This thesis presents AsyncAPI Query Language (AAQL), a language for querying AsyncAPI documents. AsyncAPI is a well-established format for describing event-driven services, based on JSON and YAML. AAQL is designed with syntax similar to SQL and supports querying the most commonly used fields of AsyncAPI (with complete syntax coverage for AsyncAPI documents) as well as the semantic annotations proposed in AAQL to enrich the representational power of AsyncAPI\@. A Web service capable of executing AAQL queries was implemented. This service stores metadata for each description and executes the queries on metadata to avoid the overhead of expensive join operations. It builds indexes to speed up queries, can handle composite Schema objects, and uses reasoning to support searching on semantic models referred to by AsyncAPI properties.  AAQL demonstrates almost real-time performance on a test database with 20,332 AsyncAPI documents even for complex queries combining more than one property. Compared to OAQL2~\cite{apostolakis2022}, the system designed for OpenAPI, AAQL is a query language designed  for the event-driven domain, introducing new tables such as \textit{Broker}, \textit{Channel}, \textit{Message} and \textit{MessageContent}. \newpage
+
+% ════════════════════════════════════════════════════════════════════════════
+% ACKNOWLEDGEMENTS
+% ════════════════════════════════════════════════════════════════════════════
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
+I would like to express my sincere gratitude to my supervisor Prof.\ Euripides G.M. Petrakis for his continuous guidance, patience and encouragement throughout the entire course of this work.
+I would also like to express my gratitude to Mr Ioannis Apostolakis for our collaboration throughout this work and for his valuable observations and feedback, and to my colleagues in the laboratory for their support.
+Last but not least, I owe a great deal to my family and friends for their unconditional support and for standing by me every step of the way.
+\newpage
+\tableofcontents
+\newpage
+
+% ════════════════════════════════════════════════════════════════════════════
+% CHAPTER 1 — Introduction
+% ════════════════════════════════════════════════════════════════════════════
+\chapter{Introduction}
+\label{chap:introduction}
+Web services are published on the Web by various software vendors. Modern distributed system designs are increasingly built around event-driven architectures, in which services interact asynchronously via message brokers and channels instead of making direct HTTP calls. This communication is based on the publish/subscribe pattern~\cite{pubsub}, in which message producers (publishers) send messages to named channels without knowing who will receive them, and message consumers (subscribers) receive only the messages from channels they are interested in. Examples of such systems include real-time notifications, Internet of Things (IoT) systems with sensor data pipelines, financial transaction streams, and live chat applications. These systems are often composed of multiple independent services that interact with each other by publishing and consuming messages over protocols such as MQTT, AMQP, Kafka and WebSockets.
+
+\section{Problem definition}
+The growing interest in Web service architectures has flooded the Internet with service offerings, making standardized technologies for publishing and discovering services essential for their adoption and commercial success. AsyncAPI Specification~\cite{asyncapi} is the state-of-the-art approach to describing event-driven and message-driven services. Similarly to how OpenAPI describes RESTful services, AsyncAPI describes the channels, messages, brokers, and Schemas of asynchronous service requests. As the number of publicly available AsyncAPI descriptions grows, it becomes increasingly difficult for a developer or system integrator to search through them and find services that match specific criteria. A user may wish to find all services that use a particular protocol, expose a certain channel, or define messages with a specific schema structure. Therefore, it is useful to create a system that can search through AsyncAPI documents in a structured and efficient way. This system should be fast, easy to use, and should not require in-depth knowledge of an AsyncAPI document's internal structure.
+
+\section{Proposed solution}
+We introduce AAQL (AsyncAPI Query Language), a language for searching in AsyncAPI documents with syntax similar to SQL\@. Additionally, we describe a Web service that can store AsyncAPI documents and execute AAQL queries. To optimize performance, we store metadata for each document in a structured format in a MongoDB database. AAQL queries are translated into MongoDB aggregation pipelines and executed on this metadata to speed-up the search and facilitate the execution of complex join queries. The Web service also supports semantic annotations to disambiguate the meaning of AsyncAPI Schema properties and allow queries that reason over concept hierarchies defined in external ontologies such as Schema.org.
+AAQL is inspired by OAQL2~\cite{apostolakis2022}, a query language previously developed for OpenAPI documents. While OAQL2 targets RESTful services, AAQL is designed for the event-driven domain and introduces new concepts such as \textit{Broker}, \textit{Channel}, \textit{Message} and \textit{MessageContent} that reflect the structure of AsyncAPI specifications.
+The main contributions of this thesis are the following:
+\begin{itemize}
+  \item A relational view of AsyncAPI descriptions in the form of twelve virtual tables that map the objects of an AsyncAPI document to a queryable model, including the broker-, channel- and message-related tables that are specific to the event-driven domain.
+  \item The AAQL query language, which provides SQL-like syntax with joins, grouping, aggregation, ordering and a rich set of filtering operators, together with support for the semantic annotations of AsyncAPI.
+  \item A query translation algorithm that converts an AAQL query into a single MongoDB aggregation pipeline, including an early-match optimisation that exploits collection-level indexes and a reasoner that expands semantic conditions over a concept hierarchy.
+  \item A working Web service has been developed that stores AsyncAPI descriptions, builds their metadata and indexes, and answers AAQL queries. The experimental evaluation on a collection of 20{,}332 AsyncAPI descriptions demonstrated almost real-time performance even for complex AsyncAPI queries involving more than one property.
+\end{itemize}
+
+\section{Thesis outline}
+The remainder of this thesis is structured as follows. Chapter~\ref{chap:background} provides background information on AsyncAPI, the Semantic Web, and related work. Chapter~\ref{chap:tables} describes the tables defined in AAQL and how they map to AsyncAPI document structures. Chapter~\ref{chap:aaql} introduces the AAQL query language and its syntax. Chapter~\ref{chap:implementation} describes the implementation of the system, including the metadata format, the insertion algorithm, and the query translation algorithm. Chapter~\ref{chap:results} presents performance measurements and comparisons. Finally, Chapter~\ref{chap:conclusions} concludes the thesis and discusses directions for future work.
+
+% ════════════════════════════════════════════════════════════════════════════
+% CHAPTER 2 — Background
+% ════════════════════════════════════════════════════════════════════════════
+\chapter{Background}
+\label{chap:background}
+This chapter presents the background concepts required for understanding the design of AAQL. It first compares RESTful and event-driven architectures, then introduces the AsyncAPI Specification, which is the input format targeted by the proposed system. Finally, it discusses Semantic Web technologies and semantic annotations, which allow AAQL to support concept-based search and reasoning.
+
+\section{REST vs Event-Driven Architecture}
+Representational State Transfer (REST) is a software architectural style proposed by Roy Fielding in 2000~\cite{fielding2000}. Its purpose is to guide the architecture of large web systems through a set of constraints that promote scalability, simplicity and reliability. In RESTful systems, communication is synchronous: a client sends an HTTP request and blocks until it receives a response from the server.
+Event-driven architecture (EDA) is an alternative architectural style in which components communicate by producing and consuming events asynchronously~\cite{pubsub}. Rather than calling each other directly, services emit events to a message broker, which is responsible for routing them to interested consumers. EDA defines the following key concepts:
+\begin{itemize}
+  \item \textbf{Publisher}: A service that produces and sends messages to a named channel without any knowledge of who will receive them.
+  \item \textbf{Subscriber}: A service that declares interest in a specific channel and receives all messages published to it asynchronously.
+  \item \textbf{Broker}: An intermediary server responsible for receiving messages from publishers and delivering them to the appropriate subscribers. Examples include Apache Kafka, RabbitMQ and MQTT brokers.
+  \item \textbf{Channel}: A named pathway through which messages of a specific type flow. A channel may support publishing, subscribing or both directions of communication.
+  \item \textbf{Message}: The unit of data exchanged between services. Each message has a defined payload schema, a content type and optionally a set of headers.
+  \item \textbf{Loose coupling}: Publishers and subscribers have no direct dependency on each other. Either side can be updated, replaced or scaled independently without affecting the other.
+\end{itemize}
+
+Figure~\ref{fig:pubsub} illustrates how these concepts fit together. A service that communicates exclusively through a broker and follows the publish/subscribe model is said to be event-driven. Table~\ref{tab:rest-vs-eda} summarizes the main differences between REST and event-driven architecture.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  svc/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=2.6cm, minimum height=0.95cm, align=center},
+  chan/.style={rectangle, rounded corners=3pt, draw=violet!55, fill=white,
+               minimum width=3.6cm, minimum height=0.8cm, align=center,
+               font=\ttfamily\small},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt}
+]
+% ─── broker with two channels ───
+\draw[rounded corners=5pt, draw=violet!55, fill=violet!8] (4.2,-3.1) rectangle (9.4,0.9);
+\node[font=\bfseries] at (6.8,0.55) {Message broker};
+\node[chan] (c1) at (6.8,-0.6) {sensors/temperature};
+\node[chan] (c2) at (6.8,-2.2) {orders/created};
+% ─── publishers ───
+\node[svc] (p1) at (0.8,-0.6) {Temperature\\sensor};
+\node[svc] (p2) at (0.8,-2.2) {Order\\service};
+% ─── subscribers ───
+\node[svc] (s1) at (12.9,0.2)  {Dashboard};
+\node[svc] (s2) at (12.9,-1.4) {Alerting\\service};
+\node[svc] (s3) at (12.9,-3.0) {Billing\\service};
+\draw[arr] (p1.east) -- node[lbl,above]{publish} (c1.west);
+\draw[arr] (p2.east) -- node[lbl,above]{publish} (c2.west);
+\draw[arr] (c1.east) -- node[lbl,above,pos=0.45]{deliver} (s1.west);
+\draw[arr] (c1.east) -- (s2.west);
+\draw[arr] (c2.east) -- (s2.west);
+\draw[arr] (c2.east) -- (s3.west);
+\end{tikzpicture}%
+}
+\caption{The publish/subscribe pattern. Publishers send messages to named channels on a message broker, without knowing who will receive them; the broker delivers each message to every service subscribed to that channel. The two sides are loosely coupled: a subscriber can be added, replaced or scaled without any change to the publishers.}
+\label{fig:pubsub}
+\end{figure}
+
+A service that communicates exclusively through a broker and follows the publish/subscribe model is said to be event-driven. Table~\ref{tab:rest-vs-eda} summarizes the main differences between REST and event-driven architecture.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Property} & \textbf{REST} & \textbf{Event-Driven} \\
+\hline
+Communication & Synchronous & Asynchronous \\
+\hline
+Coupling & Tight (client/server) & Loose (via broker) \\
+\hline
+Protocol & HTTP & MQTT, AMQP, Kafka, WS \\
+\hline
+Scalability & Moderate & High \\
+\hline
+Real-time support & Limited & Native \\
+\hline
+Description standard & OpenAPI & AsyncAPI \\
+\hline
+\end{tabular}
+\caption{Comparison between REST and Event-Driven Architecture.}
+\label{tab:rest-vs-eda}
+\end{table}
+
+\section{AsyncAPI Specification}
+AsyncAPI~\cite{asyncapi} is an open-source specification for defining event-driven APIs. It was created to fill the gap left by OpenAPI, which targets only RESTful services. AsyncAPI describes the channels through which messages flow, the structure of those messages, the servers (brokers) that handle message routing, and the security requirements of the service. An AsyncAPI document is written in JSON or YAML and follows a well-defined schema.
+The key components of an AsyncAPI document are:
+\begin{itemize}
+  \item \textbf{Info}: General metadata about the service, such as title, version and description.
+  \item \textbf{Servers}: The message brokers to which clients can connect, including their URL, protocol and security configuration.
+  \item \textbf{Channels}: The named communication pathways through which messages are exchanged. Each channel can have a publish operation, a subscribe operation, or both.
+  \item \textbf{Messages}: The payloads transmitted over channels, each with a defined schema, content type and optional headers.
+  \item \textbf{Components}: Reusable definitions for messages, schemas, security schemes and other objects, referenced elsewhere in the document.
+\end{itemize}
+Figure~\ref{fig:server-broker} illustrates the \textit{Servers} object in more detail, since its relationship to the term \textit{broker} used throughout this thesis is not immediately obvious from the name alone. Each named entry under \texttt{servers} --- here \texttt{production} and \texttt{staging} --- describes the connection details of one message broker: its protocol, host and, where applicable, port and security configuration. A description that connects to more than one broker, for example separate production and staging deployments or two different protocols, simply declares more than one such entry; there is no limit on how many a single AsyncAPI document may define.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  doc/.style={rounded corners=6pt, draw=violet!55, fill=violet!8},
+  broker/.style={rectangle, rounded corners=4pt, fill=navybox, text=white,
+                 align=left, font=\ttfamily\small, inner sep=8pt,
+                 minimum width=6.4cm},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!60},
+  lbl/.style={font=\small\sffamily\itshape, black!60, align=center}
+]
+\draw[doc] (0,0) rectangle (9.4,-8.6);
+\node[font=\bfseries\sffamily] at (4.7,-0.6) {AsyncAPI document};
+\node[anchor=north west, font=\ttfamily\small, align=left] at (0.5,-1.3) {
+servers:\\
+\ \ production:\\
+\ \ \ \ protocol: mqtt\\
+\ \ \ \ url: mqtt://prod.example.com\\[6pt]
+\ \ staging:\\
+\ \ \ \ protocol: kafka\\
+\ \ \ \ url: kafka://staging.example.com:9092
+};
+\node[broker] (b1) at (14.5,-2.0) {\textbf{Broker}\\[2pt] name: production\\ protocol: mqtt\\ host: prod.example.com};
+\node[broker] (b2) at (14.5,-6.6) {\textbf{Broker}\\[2pt] name: staging\\ protocol: kafka\\ host: staging.example.com};
+\draw[arr] (9.4,-2.0) -- node[lbl,above]{one entry =\\one broker} (b1.west);
+\draw[arr] (9.4,-6.6) -- node[lbl,above]{one entry =\\one broker} (b2.west);
+\end{tikzpicture}%
+}
+\caption{The relationship between a \textit{server} entry in an AsyncAPI document and the message broker it describes. Both terms refer to the same entity; this thesis uses \textit{broker}, matching the name of the corresponding AAQL table introduced in Chapter~\ref{chap:tables}.}
+\label{fig:server-broker}
+\end{figure}
+
+The protocols most commonly encountered in AsyncAPI descriptions differ in their intended use. MQTT is a lightweight publish/subscribe protocol designed for constrained devices and unreliable networks, and is widely used in IoT deployments. AMQP is a message-queuing protocol that routes messages through brokers such as RabbitMQ and emphasises reliable, transactional delivery. Apache Kafka is a distributed, log-based streaming platform optimised for high-throughput event pipelines, where messages are retained and replayed rather than consumed once. WebSockets provide a full-duplex communication channel over a single TCP connection and are typically used for real-time, browser-based applications. Although these protocols differ significantly at the transport level, AsyncAPI describes all of them with the same document structure.
+AsyncAPI is protocol-agnostic: the same document structure is used regardless of whether the underlying protocol is MQTT, AMQP, Kafka or WebSockets. This makes it a suitable foundation for a generic query system such as AAQL.
+
+
+
+
+\section{Related work}
+Several systems have been proposed for searching and querying API descriptions.
+OAQL~\cite{oaql} was one of the first query languages designed specifically for OpenAPI documents. It introduced the concept of mapping OpenAPI fields to a set of virtual tables, allowing SQL-like queries to be written over API metadata. However, OAQL had limitations in terms of syntax completeness and performance.
+
+OAQL2~\cite{apostolakis2022} extended OAQL with a more complete SQL-like syntax, support for semantic annotations, and a significantly improved query translation algorithm based on MongoDB aggregation pipelines. OAQL2 defines 18 tables that cover most of the fields in an OpenAPI document. AAQL builds directly on the design principles of OAQL2 and adapts them to the AsyncAPI domain.
+OASL~\cite{oasl} approaches the same problem from the Semantic Web side: it represents OpenAPI descriptions as an RDF ontology and queries them with SPARQL, relying on a reasoner for semantic search. This gives full reasoning power at the cost of requiring the user to learn SPARQL and to understand the underlying ontology, whereas AAQL keeps the familiar SQL-like surface syntax and performs the necessary reasoning internally during query translation.
+
+Both OpenAPI and AsyncAPI descriptions are essentially JSON documents exhibiting compatibility with JSON Schema. General-purpose query languages for JSON could in principle be used to search OpenAPI or AsyncAPI documents. JSONPath~\cite{jsonpath} and JSONiq~\cite{jsoniq} are two examples. These languages, however, are designed for generic JSON and are not aware of the structure of an AsyncAPI document. A user would therefore have to know exactly where each piece of information is located in the document and write long, complicated expressions to reach it. To illustrate this, the following MongoDB aggregation finds the services that define at least one channel using the MQTT protocol:
+\begin{verbatim}
+aggregate([
+  { "$project": { "service": "$$ROOT",
+                  "srv": { "$objectToArray": "$servers" } } },
+  { "$unwind": "$srv" },
+  { "$match": { "srv.v.protocol": "mqtt" } },
+  { "$replaceRoot": { "newRoot": "$service" } }
+])
+\end{verbatim}
+Removing this complexity is exactly the problem that AAQL addresses: the same search is expressed in AAQL as 
+\texttt{SELECT s.title FROM Service s JOIN Broker b ON s WHERE b.protocol = "mqtt"}, without any knowledge of how brokers are nested inside an AsyncAPI document.
+
+GraphQL~\cite{graphql} is another popular query language for APIs, but it serves a different purpose. A GraphQL service exposes the data of a single API and lets clients select the fields they are interested in; it does not search across a catalogue of API descriptions for the ones matching given criteria, and so it does not address the problem considered here.
+
+APIs.guru~\cite{apisguru} and SwaggerHub~\cite{swaggerhub} are online registries that aggregate large numbers of OpenAPI descriptions and provide search functionality. However, their search capabilities are limited to keyword matching and do not support structured queries over the internal fields of an API description. The same is true of the tooling around AsyncAPI, such as AsyncAPI Studio, which helps authors edit and validate individual documents but offers no structured search over a collection of them.
+
+To the best of our knowledge, no prior work has proposed a structured query language specifically designed for AsyncAPI documents. AAQL fills this gap by providing a complete SQL-like query language for the event-driven API domain, combining the convenience of the OAQL2 approach with awareness of the broker, channel, and message concepts that are unique to AsyncAPI.
+
+% ════════════════════════════════════════════════════════════════════════════
+% CHAPTER 3 — Tables in AAQL
+% ════════════════════════════════════════════════════════════════════════════
+\chapter{Tables in AAQL}
+\label{chap:tables}
+AAQL organizes the contents of an AsyncAPI document into twelve virtual tables. Each table corresponds to a distinct structural element of the AsyncAPI specification and contains one entry for each occurrence of that element across all stored documents. Tables are linked through parent-child relationships that mirror the nesting structure of an AsyncAPI document. All tables are stored in a single MongoDB collection; the table structure is imposed at query time by the AAQL engine.
+
+The tables are \emph{virtual}: they do not exist as separate physical collections in the database. Each AsyncAPI description is stored as a single nested document, and a table is materialised only at query time, when the AAQL engine unwinds the corresponding nested array of that document. This is what allows a join between two tables to be expressed as the flattening of an embedded array rather than as a join across separate collections, as explained in Chapter~\ref{chap:implementation}. The set of tables and their fields was derived directly from the objects of the AsyncAPI specification, so that every field a user is likely to search on has a corresponding column in some table.
+
+The tables form a hierarchy that mirrors the nesting of an AsyncAPI document. The \texttt{Service} table sits at the root, with one entry per stored description. Its direct children are the \texttt{Broker}, \texttt{Channel}, \texttt{SchemaDefinition}, \texttt{Tag} and \texttt{Security} tables. A \texttt{Channel} in turn contains \texttt{Message} and \texttt{Parameter} entries, a \texttt{Message} contains a \texttt{MessageContent} entry, a \texttt{SchemaDefinition} contains \texttt{SchemaProperty} and \texttt{SchemaItem} entries, and a \texttt{Security} scheme contains \texttt{SecurityScope} entries. These parent--child relationships are the only relationships along which tables may be joined, and they are listed in full in Section~\ref{sec:joins}.
+
+The choice of tables reflects the event-driven nature of AsyncAPI. Whereas a query language for OpenAPI is organised around HTTP requests and responses, the central concepts of an AsyncAPI description are the message brokers a service connects to, the channels over which messages flow, and the messages themselves. AAQL therefore introduces the \texttt{Broker}, \texttt{Channel}, \texttt{Message} and \texttt{MessageContent} tables, which have no direct counterpart in the OpenAPI-oriented OAQL2; the correspondence between the two table sets is discussed in Section~\ref{sec:oaql2-comparison}.
+
+In the next sections, each table is presented together with a description of its fields. The \texttt{serviceId} field present in every child table is a foreign key that references the \texttt{id} field of the \texttt{Service} table and identifies the AsyncAPI document to which the entry belongs.
+
+\paragraph{Example.} To illustrate how a description maps onto these tables, consider the following fragment of an AsyncAPI document:
+\begin{verbatim}
+{
+  "servers": {
+    "production": {
+      "url": "mqtt://broker.example.com",
+      "protocol": "mqtt"
+    }
+  },
+  "channels": {
+    "user/signedup": {
+      "subscribe": {
+        "message": {
+          "name": "UserSignedUp",
+          "contentType": "application/json"
+        }
+      }
+    }
+  }
+}
+\end{verbatim}
+
+This fragment produces one \texttt{Broker} entry (\texttt{name = production}, \texttt{protocol = mqtt}), one \texttt{Channel} entry (\texttt{name = user/signedup}), and one \texttt{Message} entry (\texttt{operation = subscribe}, \texttt{name = UserSignedUp}, \texttt{contentType = application/json}), all sharing the same \texttt{serviceId}. The remaining tables are populated in the same way from the corresponding objects of the description.
+
+\section{Service}
+The \texttt{Service} table contains one entry per AsyncAPI document stored in the system. It captures the general metadata found in the \texttt{info} object of an AsyncAPI document, together with contact information, licence details and a reference to external documentation. A service is identified by a unique auto-generated \texttt{id} field. All other tables reference this identifier through their \texttt{serviceId} field.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{id} & string & Unique document identifier (auto-generated) \\
+\hline
+\texttt{title} & string & Service title from \texttt{info.title} \\
+\hline
+\texttt{version} & string & Service version from \texttt{info.version} \\
+\hline
+\texttt{description} & string & Service description \\
+\hline
+\texttt{defaultContentType} & string & Default content type for all messages \\
+\hline
+\texttt{asyncapiVersion} & string & AsyncAPI specification version \\
+\hline
+\texttt{termsOfService} & string & URL to the terms of service \\
+\hline
+\texttt{contactName} & string & Name of the contact person or organisation \\
+\hline
+\texttt{contactEmail} & string & Contact email address \\
+\hline
+\texttt{contactUrl} & string & Contact URL \\
+\hline
+\texttt{licenseName} & string & Name of the licence \\
+\hline
+\texttt{licenseUrl} & string & URL to the licence text \\
+\hline
+\texttt{extDocsDescription} & string & Description of external documentation \\
+\hline
+\texttt{extDocsUrl} & string & URL of external documentation \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{Service} table.}
+\label{tab:service-fields}
+\end{table}
+
+\section{Broker}
+The \texttt{Broker} table contains one entry for each server defined in an AsyncAPI document. AsyncAPI servers represent the message brokers to which clients connect in order to publish or subscribe to messages. Each entry stores the connection URL, the protocol used, and optional descriptive metadata. The \texttt{Broker} table is a child of \texttt{Service} and has no equivalent in OAQL2, which targets HTTP-based services that do not use message brokers.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{name} & string & Broker key as defined in the \texttt{servers} object \\
+\hline
+\texttt{url} & string & Full connection URL \\
+\hline
+\texttt{host} & string & Host name extracted from the URL \\
+\hline
+\texttt{port} & number & Port number extracted from the URL \\
+\hline
+\texttt{protocol} & string & Protocol: \texttt{mqtt}, \texttt{kafka}, \texttt{amqp}, \texttt{ws}, etc. \\
+\hline
+\texttt{protocolVersion} & string & Version of the protocol \\
+\hline
+\texttt{description} & string & Human-readable description of the broker \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{Broker} table.}
+\label{tab:broker-fields}
+\end{table}
+
+\section{Channel}
+% FIX 1: fields corrected to match metadata-extractor output
+The \texttt{Channel} table contains one entry for each channel defined in an AsyncAPI document. A channel is a named communication pathway over which messages of a specific type flow. In the publish/subscribe model, publishers send messages to a channel, and subscribers receive them from it. Channel names may contain variable segments enclosed in curly braces (e.g.\ \texttt{user/{userId}/events}). The \texttt{Channel} table is a child of \texttt{Service}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{name} & string & Channel name (topic path) \\
+\hline
+\texttt{description} & string & Human-readable description of the channel \\
+\hline
+\texttt{hasPub} & boolean & True if the channel has a publish (send) operation \\
+\hline
+\texttt{hasSub} & boolean & True if the channel has a subscribe (receive) operation \\
+\hline
+\texttt{parameters} & string[] & Names of the path parameters defined on the channel \\
+\hline
+\texttt{extDocsUrl} & string & URL of external documentation for the channel \\
+\hline
+\texttt{extDocsDescription} & string & Description of external documentation for the channel \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{Channel} table.}
+\label{tab:channel-fields}
+\end{table}
+
+\section{Message}
+% FIX 2: fields corrected to match metadata-extractor output
+The \texttt{Message} table contains one entry for each message operation defined within a channel. A message operation is either a \texttt{publish} operation, in which the service accepts messages on the channel, or a \texttt{subscribe} operation, in which the service sends messages on the channel. The \texttt{operation} field records which of the two applies. The \texttt{Message} table is a child of \texttt{Channel}. In the stored metadata, each \texttt{Message} entry also embeds the \texttt{SchemaDefinition} entries that describe its payload schema, as shown by the dashed arrow in Figure~\ref{fig:metadata-structure}. This embedding allows a query to filter simultaneously on message properties and on the fields of the payload schema within a single aggregation pipeline, without requiring a cross-path lookup through \texttt{Service}. The motivation for this design decision is performance: in the single-collection layout, joining \texttt{Message} with \texttt{SchemaDefinition} via the \texttt{Service} hierarchy would require a \texttt{\$lookup} across nested arrays, which MongoDB executes as a costly cross-document operation. By embedding the schema directly inside each \texttt{Message} entry, the same join is expressed as a \texttt{\$unwind} on an array that is already present in the document being processed, eliminating the lookup overhead entirely.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{channelName} & string & Name of the parent channel \\
+\hline
+\texttt{operation} & string & Operation type: \texttt{publish} or \texttt{subscribe} \\
+\hline
+\texttt{name} & string & Message name \\
+\hline
+\texttt{messageId} & string & Unique message identifier \\
+\hline
+\texttt{description} & string & Human-readable description of the message \\
+\hline
+\texttt{contentType} & string & MIME type of the message payload \\
+\hline
+\texttt{schemaRef} & string & Reference path to the payload schema \\
+\hline
+\texttt{method} & string & HTTP-style method for AsyncAPI 3.0 (e.g.\ \texttt{send}, \texttt{receive}) \\
+\hline
+\texttt{bindingProtocols} & string[] & Protocols for which binding information is defined \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{Message} table.}
+\label{tab:message-fields}
+\end{table}
+
+\section{MessageContent}
+The \texttt{MessageContent} table describes the encoding and serialization details of a message payload. For each message, there is at most one \texttt{MessageContent} entry; it is nevertheless stored as an array, for structural uniformity with the other child tables of the metadata document. It records the MIME type, content encoding, media type and the names of the headers defined for the message. The \texttt{MessageContent} table is a child of \texttt{Message}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{channelName} & string & Name of the parent channel \\
+\hline
+\texttt{operation} & string & Parent operation: \texttt{publish} or \texttt{subscribe} \\
+\hline
+\texttt{messageName} & string & Name of the parent message \\
+\hline
+\texttt{contentType} & string & MIME type of the payload \\
+\hline
+\texttt{contentEncoding} & string & Encoding applied to the payload (e.g.\ \texttt{base64}) \\
+\hline
+\texttt{contentMediaType} & string & Media type of the content schema \\
+\hline
+\texttt{contentSchema} & string & Schema reference for the content \\
+\hline
+\texttt{headers} & string[] & Names of the message headers \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{MessageContent} table.}
+\label{tab:messagecontent-fields}
+\end{table}
+
+\section{SchemaDefinition}
+The \texttt{SchemaDefinition} table contains one entry for each named JSON Schema object defined in the \texttt{components/schemas} section of an AsyncAPI document, as well as any inline Schemas referenced by messages or parameters. Each entry captures the type and constraints of the schema, together with optional semantic annotations. The \texttt{SchemaDefinition} table is a child of \texttt{Service}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{schemaName} & string & Schema name or title \\
+\hline
+\texttt{schemaRef} & string & Reference path (e.g.\ \texttt{\#/components/schemas/Foo}) \\
+\hline
+\texttt{type} & string & JSON Schema type: \texttt{object}, \texttt{array}, \texttt{string}, etc. \\
+\hline
+\texttt{format} & string & Format hint: \texttt{date}, \texttt{uuid}, \texttt{email}, etc. \\
+\hline
+\texttt{title} & string & Schema title \\
+\hline
+\texttt{description} & string & Schema description \\
+\hline
+\texttt{minimum} & number & Minimum numeric value \\
+\hline
+\texttt{maximum} & number & Maximum numeric value \\
+\hline
+\texttt{minLength} & number & Minimum string length \\
+\hline
+\texttt{maxLength} & number & Maximum string length \\
+\hline
+\texttt{pattern} & string & Regular expression constraint \\
+\hline
+\texttt{enum} & any[] & List of allowed values \\
+\hline
+\texttt{required} & string[] & Names of required properties \\
+\hline
+\texttt{readOnly} & boolean & Schema is read-only \\
+\hline
+\texttt{writeOnly} & boolean & Schema is write-only \\
+\hline
+\texttt{deprecated} & boolean & Schema is deprecated \\
+\hline
+\texttt{x-refersTo} & string & URI of the concept the schema refers to \\
+\hline
+\texttt{x-kindOf} & string & URI of the concept the schema specialises \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{SchemaDefinition} table.}
+\label{tab:schemadefinition-fields}
+\end{table}
+
+\section{SchemaProperty}
+The \texttt{SchemaProperty} table contains one entry for each property defined within an object-type schema. It captures the property name, type, constraints, and semantic annotations. This table allows queries that inspect the internal structure of a schema, such as finding all schemas that have a property of type \texttt{integer} or a property annotated to a specific concept. The \texttt{SchemaProperty} table is a child of \texttt{SchemaDefinition}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{schemaName} & string & Name of the parent schema \\
+\hline
+\texttt{propertyName} & string & Property name \\
+\hline
+\texttt{type} & string & Property type \\
+\hline
+\texttt{format} & string & Property format \\
+\hline
+\texttt{title} & string & Property title \\
+\hline
+\texttt{description} & string & Property description \\
+\hline
+\texttt{required} & boolean & Property is required in the parent schema \\
+\hline
+\texttt{minimum} & number & Minimum value \\
+\hline
+\texttt{maximum} & number & Maximum value \\
+\hline
+\texttt{minLength} & number & Minimum length \\
+\hline
+\texttt{maxLength} & number & Maximum length \\
+\hline
+\texttt{pattern} & string & Regular expression constraint \\
+\hline
+\texttt{enum} & any[] & List of allowed values \\
+\hline
+\texttt{deprecated} & boolean & Property is deprecated \\
+\hline
+\texttt{readOnly} & boolean & Property is read-only \\
+\hline
+\texttt{writeOnly} & boolean & Property is write-only \\
+\hline
+\texttt{x-refersTo} & string & URI of the concept the property refers to \\
+\hline
+\texttt{x-kindOf} & string & URI of the concept the property specialises \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{SchemaProperty} table.}
+\label{tab:schemaproperty-fields}
+\end{table}
+
+\section{SchemaItem}
+The \texttt{SchemaItem} table contains one entry for the items definition of each array-type schema. In JSON Schema, array items are described by a single schema that applies to every element of the array. The \texttt{SchemaItem} table captures the type, constraints, and semantic annotations of that element schema. It is a child of \texttt{SchemaDefinition} and is populated only for schemas whose \texttt{type} is \texttt{array}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{schemaName} & string & Name of the parent array schema \\
+\hline
+\texttt{type} & string & Item type \\
+\hline
+\texttt{format} & string & Item format \\
+\hline
+\texttt{title} & string & Item title \\
+\hline
+\texttt{description} & string & Item description \\
+\hline
+\texttt{minimum} & number & Minimum value \\
+\hline
+\texttt{maximum} & number & Maximum value \\
+\hline
+\texttt{pattern} & string & Regular expression constraint \\
+\hline
+\texttt{enum} & any[] & List of allowed values \\
+\hline
+\texttt{deprecated} & boolean & Item schema is deprecated \\
+\hline
+\texttt{x-refersTo} & string & URI of the concept the item refers to \\
+\hline
+\texttt{x-kindOf} & string & URI of the concept the item specialises \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{SchemaItem} table.}
+\label{tab:schemaitem-fields}
+\end{table}
+
+To clarify how these three tables relate to one another, consider the following two Schemas declared under \texttt{components/schemas}: an object schema and an array schema.
+\begin{verbatim}
+"schemas": {
+  "SensorReading": {
+    "type": "object",
+    "required": ["value", "unit"],
+    "properties": {
+      "value": {
+        "type": "number",
+        "minimum": 0,
+        "x-refersTo": "https://schema.org/value"
+      },
+      "unit": {
+        "type": "string",
+        "enum": ["C", "F", "K"]
+      }
+    }
+  },
+  "ReadingHistory": {
+    "type": "array",
+    "items": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}
+\end{verbatim}
+
+The metadata extractor --- the component of the service that reads each submitted AsyncAPI description and produces from it the table entries described in this chapter (its implementation is presented in Chapter~\ref{chap:implementation}) --- turns these two Schemas into two \texttt{SchemaDefinition} entries: one of \texttt{type} \texttt{object} (\texttt{SensorReading}) and one of \texttt{type} \texttt{array} (\texttt{ReadingHistory}). The two properties of \texttt{SensorReading} become \texttt{SchemaProperty} entries, and the element schema of \texttt{ReadingHistory} becomes a single \texttt{SchemaItem} entry. Table~\ref{tab:schema-example} lists the entries produced and their most important fields; this is exactly the data a query such as \emph{``find every schema that has a numeric property annotated to \texttt{schema.org/value}''} is evaluated against.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|p{9.6cm}|}
+\hline
+\textbf{Table} & \textbf{Key fields of the produced entry} \\
+\hline
+\texttt{SchemaDefinition} & \texttt{schemaName}=SensorReading, \texttt{type}=object, \texttt{required}=[value,~unit] \\
+\hline
+\texttt{SchemaDefinition} & \texttt{schemaName}=ReadingHistory, \texttt{type}=array \\
+\hline
+\texttt{SchemaProperty} & \texttt{schemaName}=SensorReading, \texttt{propertyName}=value, \texttt{type}=number, \texttt{minimum}=0, \texttt{x-refersTo}=\ldots/value \\
+\hline
+\texttt{SchemaProperty} & \texttt{schemaName}=SensorReading, \texttt{propertyName}=unit, \texttt{type}=string, \texttt{enum}=[C,~F,~K] \\
+\hline
+\texttt{SchemaItem} & \texttt{schemaName}=ReadingHistory, \texttt{type}=number, \texttt{minimum}=0 \\
+\hline
+\end{tabular}
+\caption{Table entries produced from the two example schemas of this section.}
+\label{tab:schema-example}
+\end{table}
+
+\section{Parameter}
+The \texttt{Parameter} table contains one entry for each parameter defined on a channel. Channel parameters are variable segments embedded in the channel name, enclosed in curly braces. For example, the channel \texttt{user/{userId}/notifications} has one parameter named \texttt{userId}. Each parameter may have an associated type, format, and set of allowed values. The \texttt{Parameter} table is a child of \texttt{Channel}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{channelName} & string & Name of the parent channel \\
+\hline
+\texttt{parameterName} & string & Parameter name \\
+\hline
+\texttt{type} & string & Parameter type \\
+\hline
+\texttt{format} & string & Parameter format \\
+\hline
+\texttt{pattern} & string & Regular expression constraint on the value \\
+\hline
+\texttt{enum} & any[] & List of allowed values \\
+\hline
+\texttt{description} & string & Parameter description \\
+\hline
+\texttt{deprecated} & boolean & Parameter is deprecated \\
+\hline
+\texttt{schemaRef} & string & Reference to a schema definition \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{Parameter} table.}
+\label{tab:parameter-fields}
+\end{table}
+
+\section{Tag}
+
+The \texttt{Tag} table contains one entry for each tag defined in an AsyncAPI document. Tags are used to categorize services and their operations. A service may declare any number of tags, each with a name and an optional description. A tag may also carry the \textit{x-onResource} extension property --- one of the six semantic annotation extensions supported by AAQL (Section~\ref{sec:semantic-annotations}) --- whose value links the tag to the schema object it annotates, so that a query can find the resource described by a given tag. The \texttt{Tag} table is a child of \texttt{Service}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{name} & string & Tag name \\
+\hline
+\texttt{description} & string & Tag description \\
+\hline
+\texttt{extDocsDescription} & string & Description of tag external documentation \\
+\hline
+\texttt{extDocsUrl} & string & URL of tag external documentation \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{Tag} table.}
+\label{tab:tag-fields}
+\end{table}
+
+\section{Security}
+The \texttt{Security} table contains one entry for each security scheme defined in the \texttt{components/securitySchemes} section of an AsyncAPI document. A security scheme describes the authentication or authorisation mechanism required to access the service, such as API keys, HTTP bearer tokens, or OAuth2 flows. The \texttt{Security} table is a child of \texttt{Service}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{name} & string & Security scheme name \\
+\hline
+\texttt{type} & string & Scheme type: \texttt{apiKey}, \texttt{http}, \texttt{oauth2}, \texttt{openIdConnect} \\
+\hline
+\texttt{description} & string & Human-readable description of the scheme \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{Security} table.}
+\label{tab:security-fields}
+\end{table}
+
+\section{SecurityScope}
+The \texttt{SecurityScope} table contains one entry for each scope defined in an OAuth2 or OpenID Connect security scheme. Scopes describe the individual permissions that a client may request. For example, an OAuth2 scheme may define scopes such as \texttt{read:messages} or \texttt{write:channels}. The \texttt{SecurityScope} table is a child of \texttt{Security}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.5cm}|}
+\hline
+\textbf{Field} & \textbf{Type} & \textbf{Description} \\
+\hline
+\texttt{serviceId} & string & Reference to the parent \texttt{Service.id} \\
+\hline
+\texttt{securitySchemeName} & string & Name of the parent security scheme \\
+\hline
+\texttt{name} & string & Scope name \\
+\hline
+\texttt{description} & string & Description of what the scope permits \\
+\hline
+\end{tabular}
+\caption{Fields of the \texttt{SecurityScope} table.}
+\label{tab:securityscope-fields}
+\end{table}
+
+\section{Comparison with OAQL2 tables}
+\label{sec:oaql2-comparison}
+AAQL and OAQL2 share the same underlying design philosophy: both define a set of virtual tables that map an API description format to a relational model queryable with SQL-like syntax. However, the two sets of tables differ in structure because AsyncAPI and OpenAPI describe fundamentally different types of services.
+Table~\ref{tab:aaql-vs-oaql2} shows the correspondence between AAQL and OAQL2 tables. Tables that exist in both systems with an equivalent structure are listed as such. Tables unique to one system reflect the differences between the event-driven and RESTful domains.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{5cm}|}
+\hline
+\textbf{AAQL table} & \textbf{OAQL2 equivalent} & \textbf{Notes} \\
+\hline
+\texttt{Service} & \texttt{Service} & Equivalent structure \\
+\hline
+\texttt{Broker} & --- & New in AAQL; maps AsyncAPI servers; no equivalent in RESTful OpenAPI \\
+\hline
+\texttt{Channel} & \texttt{Path} & Channels replace HTTP paths; direction is publish/subscribe rather than HTTP method \\
+\hline
+\texttt{Message} & \texttt{Request} & Messages replace HTTP request bodies; \texttt{operation} replaces HTTP method \\
+\hline
+\texttt{MessageContent} & \texttt{Response} / \texttt{ResponseContent} & Captures encoding info; event-driven services have no HTTP response \\
+\hline
+\texttt{SchemaDefinition} & \texttt{SchemaDefinition} & Equivalent structure \\
+\hline
+\texttt{SchemaProperty} & \texttt{SchemaProperty} & Equivalent structure \\
+\hline
+\texttt{SchemaItem} & \texttt{SchemaItem} & Equivalent structure \\
+\hline
+\texttt{Parameter} & \texttt{Parameter} & Channel path parameters instead of HTTP query/path parameters \\
+\hline
+\texttt{Tag} & \texttt{Tag} & Equivalent structure \\
+\hline
+\texttt{Security} & \texttt{Security} & Equivalent structure \\
+\hline
+\texttt{SecurityScope} & \texttt{SecurityScope} & Equivalent structure \\
+\hline
+\end{tabular}
+\caption{Correspondence between AAQL tables and OAQL2 tables.}
+\label{tab:aaql-vs-oaql2}
+\end{table}
+
+OAQL2 defines 18 tables in total, of which several cover HTTP-specific concepts such as \texttt{Response}, \texttt{ResponseContent} and \texttt{Header} that have no direct equivalent in AsyncAPI. AAQL introduces the \texttt{Broker} table as a construct with no counterpart in OAQL2, reflecting the central role of message brokers in event-driven architectures.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={
+    rectangle, rounded corners=3pt,
+    minimum height=0.7cm, align=center,
+    font=\Large\sffamily\bfseries,
+    fill=navybox, text=white,
+    draw=black!40, inner sep=6pt
+  },
+  arr/.style={-{Stealth[length=6pt,width=6pt]}, thick, black!60},
+  ref/.style={-{Stealth[length=6pt,width=6pt]}, thick, black!45, dashed}
+]
+\node[box] (service) at (4.0, 0) {Service};
+\node[box] (tag)      at (-4.5,-2.5) {Tag};
+\node[box] (broker)   at (-2.0,-2.5) {Broker};
+\node[box] (channel)  at ( 1.5,-2.5) {Channel};
+\node[box] (schemadef)at ( 9.2,-2.5) {SchemaDefinition};
+\node[box] (security) at (15.5,-2.5) {Security};
+\node[box] (parameter)at ( 0.0,-5.0) {Parameter};
+\node[box] (message)  at ( 3.2,-5.0) {Message};
+\node[box] (schemaprop)at( 7.5,-5.0) {SchemaProp};
+\node[box] (schemaitem)at(11.5,-5.0) {SchemaItem};
+\node[box] (secscope) at (16.5,-5.0) {SecurityScope};
+\node[box] (msgcontent)at( 3.2,-7.5) {MessageContent};
+\draw[arr] (service) -- (tag);
+\draw[arr] (service) -- (broker);
+\draw[arr] (service) -- (channel);
+\draw[arr] (service) -- (schemadef);
+\draw[arr] (service) -- (security);
+\draw[arr] (channel) -- (parameter);
+\draw[arr] (channel) -- (message);
+\draw[arr] (schemadef) -- (schemaprop);
+\draw[arr] (schemadef) -- (schemaitem);
+\draw[arr] (security) -- (secscope);
+\draw[arr] (message) -- (msgcontent);
+\draw[ref] (message) -- (schemadef);
+\end{tikzpicture}%
+}
+\caption{Structure of the AAQL metadata hierarchy. Solid arrows show parent--child containment relationships. The dashed arrow indicates that \texttt{Message} embeds the \texttt{SchemaDefinition} describing its payload.}
+\label{fig:metadata-structure}
+\end{figure}
+
+
+% ════════════════════════════════════════════════════════════════════════════
+% CHAPTER 4 — AsyncAPI Query Language
+% ════════════════════════════════════════════════════════════════════════════
+\chapter{AsyncAPI Query Language}
+\label{chap:aaql}
+AAQL is a language for searching in AsyncAPI descriptions. Its syntax is designed to be very similar to SQL so that a user who already knows SQL can easily use AAQL\@.
+AAQL queries are executed on the tables defined in Chapter~\ref{chap:tables} and function like SQL queries. Each query consists of the following parts:
+\begin{enumerate}
+  \item \texttt{SELECT} clause: determines which table fields should be returned
+  \item \texttt{FROM} clause: specifies the tables to be queried and joined
+  \item \texttt{WHERE} clause (optional): filters the result entries
+  \item \texttt{GROUP BY} clause (optional): groups entries and applies aggregation
+  \item \texttt{HAVING} clause (optional): filters the results of a GROUP BY
+  \item \texttt{ORDER BY} clause (optional): sorts the result entries
+  \item \texttt{LIMIT} clause (optional): restricts the number of results
+\end{enumerate}
+
+\section{SELECT clause}
+In the \texttt{SELECT} clause, the user specifies the table fields that will be returned in the result. Each field is denoted by the name or alias of the table it belongs to, followed by a dot and then by the field name. The user can optionally give an alias to a field using the \texttt{AS} keyword.
+Instead of specifying individual fields, the user can write \texttt{SELECT *}. This will return all fields from all tables in the \texttt{FROM} clause.
+The \texttt{SELECT} clause also supports the \texttt{DISTINCT} keyword, which eliminates duplicate entries from the result. When \texttt{DISTINCT} is used, only unique combinations of the selected fields are returned.
+The \texttt{SELECT} clause supports the following aggregation functions, which can be used together with a \texttt{GROUP BY} clause:
+\begin{itemize}
+  \item \texttt{COUNT(*)}: counts the number of entries in each group
+  \item \texttt{SUM(\textit{field})}: computes the sum of a numeric field
+  \item \texttt{AVG(\textit{field})}: computes the average of a numeric field
+  \item \texttt{MIN(\textit{field})}: returns the minimum value of a field
+  \item \texttt{MAX(\textit{field})}: returns the maximum value of a field
+\end{itemize}
+Each aggregation function can be given an alias using the \texttt{AS} keyword. If no alias is provided, a default name is generated automatically.
+
+\section{FROM clause}
+In the \texttt{FROM} clause, the user specifies the tables to query. A single table name produces a flat result containing one entry per matching row. The user may optionally give an alias to a table using the \texttt{AS} keyword or by simply writing the alias after the table name.
+Multiple tables can be combined using the \texttt{JOIN} keyword; the structure of a join, the valid table combinations and the join semantics are the subject of the next section.
+
+\section{Joins}
+\label{sec:joins}
+A join in AAQL is written as a chain that starts with the table of the \texttt{FROM} clause and appends one more table for every \texttt{JOIN} keyword. Each \texttt{JOIN} introduces exactly one new table and must be followed by an \texttt{ON} clause. The \texttt{ON} clause does not state a comparison between key columns, as it would in SQL; it simply names the table, already present in the query, to which the new table is attached as a child. A join therefore has the general shape
+\begin{verbatim}
+FROM parent p
+  JOIN child1 c1 ON p
+  JOIN child2 c2 ON c1
+  ...
+\end{verbatim}
+in which every \texttt{ON} refers to a table introduced earlier in the chain, by its alias or name. Because each joined table names its parent in this way, the tables of a query always form a tree rooted at the table of the \texttt{FROM} clause. The chain may descend through several levels of the hierarchy, as in \texttt{FROM Service s JOIN Channel c ON s JOIN Message m ON c}, where \texttt{Message} attaches to \texttt{Channel} and \texttt{Channel} to \texttt{Service}; or it may branch, as in \texttt{FROM Service s JOIN Broker b ON s JOIN Channel c ON s}, where \texttt{Broker} and \texttt{Channel} both attach to \texttt{Service}. In either case the position of every table in the tree is determined by its \texttt{ON} clause alone.
+AAQL supports two forms of \texttt{ON} clause:
+\begin{itemize}
+  \item \textbf{Simple form:} \texttt{ON parentTable} --- the joined table is a child of the specified parent table in the metadata hierarchy. For example, \texttt{JOIN Channel ON Service} joins each channel to its parent service.
+  \item \textbf{Field comparison form:} \texttt{ON table.field = Table} --- used for joins involving \texttt{SchemaProperty} and \texttt{SchemaItem}, where the relationship is expressed through a specific field reference.
+\end{itemize}
+The order of joins must follow the nesting hierarchy of the AAQL tables. Table~\ref{tab:join-hierarchy} shows the valid parent-child relationships between tables.
+Unlike SQL, where a join may connect any two tables on any pair of comparable columns, the joins of AAQL are \emph{predefined}: the only joins the language permits are the parent--child relationships of Table~\ref{tab:join-hierarchy}, and each of them is hardwired into the system together with the exact location of the child table inside its parent. This is why the \texttt{ON} clause of the simple form names only the parent table and contains no key comparison --- the join condition itself is already known to the system and never needs to be stated in the query.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Parent table} & \textbf{Child tables} \\
+\hline
+Service & Broker, Channel, SchemaDefinition, Tag, Security \\
+\hline
+Channel & Message, Parameter \\
+\hline
+Message & MessageContent \\
+\hline
+SchemaDefinition & SchemaProperty, SchemaItem \\
+\hline
+Security & SecurityScope \\
+\hline
+\end{tabular}
+\caption{Valid JOIN relationships between AAQL tables.}
+\label{tab:join-hierarchy}
+\end{table}
+
+All joins in AAQL use left join semantics: if a parent entry has no matching child entries, the parent still appears in the result, with the fields of the child table taking \texttt{NULL} values (which are omitted from the returned JSON objects, as explained in Section~\ref{sec:server}). Consider, for example, the query \texttt{SELECT s.title, b.url FROM Service s JOIN Broker b ON s} over a collection in which one service defines two brokers and another defines none. The first service produces two result entries, one per broker, each carrying the service title and one broker URL; the second service produces a single entry that contains only its title. An inner join would silently drop the second service; the left join keeps it, which is the desirable behaviour for a search system, where a description should not become undiscoverable simply because an optional section is missing.
+
+Despite the SQL-like syntax, an AAQL join is a much cheaper operation than a join in a relational database, and its low cost rests precisely on the fact that the joins are predefined. Because every valid join is known in advance, the system resolves it once, when a description is inserted, rather than on every query: the entries of a child table are not stored separately and matched to their parents at query time, but are physically embedded inside their parent entry, at the exact position that the predefined relationship dictates (Chapter~\ref{chap:implementation}). Joining a parent to a child at query time therefore amounts to unrolling an array that is already contained in the document being processed --- no lookup across tables, no comparison of key values and no matching algorithm is involved, because all the matching work has already been paid, once, at insertion time. How this unrolling is implemented, and why its cost grows only with the number of produced result entries, is described in Sections~\ref{sec:single-collection} and~\ref{sec:step1}.
+
+\section{WHERE clause}
+The \texttt{WHERE} clause filters the results of a query by specifying one or more conditions. Each condition compares a table field to a value or to another table field.
+AAQL supports the comparison operators \texttt{=}, \texttt{<>}, \texttt{!=}, \texttt{<}, \texttt{<=}, \texttt{>}, \texttt{>=}. Multiple conditions can be combined using the logical operators \texttt{AND}, \texttt{OR}, \texttt{XOR} and \texttt{NOT}, and grouped using parentheses to control evaluation order. The precedence of the logical operators, from highest to lowest, is \texttt{NOT}, \texttt{AND}, \texttt{OR}, \texttt{XOR}.
+In addition to the standard comparison operators, AAQL supports the following special operators:
+\begin{itemize}
+  \item \texttt{LIKE}: matches a field value against a pattern. The pattern may contain \texttt{\%} as a wildcard for any sequence of characters and \texttt{\_} as a wildcard for a single character.
+  \item \texttt{IN}: the form \texttt{fieldA IN (val1, val2, ...)} returns true if the value of \texttt{fieldA} equals one of the listed values. The form \texttt{fieldA IN fieldB} returns true if the value of \texttt{fieldA} equals an element of the array in \texttt{fieldB}.
+  \item \texttt{BETWEEN}: the form \texttt{field BETWEEN val1 AND val2} returns true if the value of the field lies between \texttt{val1} and \texttt{val2} inclusive. The \texttt{NOT BETWEEN} form negates the condition.
+  \item \texttt{IS NULL} / \texttt{IS NOT NULL}: checks whether a field is absent or present in the document.
+  \item \texttt{CONTAINS}: returns true if the field value contains the given string as a substring, or if the field is an array that contains the given value as an element.
+\end{itemize}
+AAQL also supports equality comparison between two table fields using the \texttt{=} operator with field references on both sides; this is translated into a MongoDB \texttt{\$expr} comparison.
+The \texttt{WHERE} clause also supports queries on the semantic annotation fields \texttt{x-refersTo}, \texttt{x-kindOf} and \texttt{x-operationType} described in Section~\ref{sec:semantic-annotations}. When querying \texttt{x-kindOf}, the system uses reasoning to also return entries whose annotation value is a subclass of the queried concept in the semantic model.
+A special case applies to the \texttt{WHERE} clause. When a condition compares a field named \texttt{contentType} for equality, AAQL expands the condition to also match wildcard variants of the media type (e.g.\ \texttt{contentType = "application/json"} also matches \texttt{"application/*"} and \texttt{"*/*"}).
+
+\section{GROUP BY and HAVING clauses}
+The \texttt{GROUP BY} clause groups the result entries by one or more fields and is used in combination with aggregation functions in the \texttt{SELECT} clause. All fields in the \texttt{SELECT} clause that are not aggregation functions must appear in the \texttt{GROUP BY} clause.
+The \texttt{HAVING} clause may follow a \texttt{GROUP BY} clause to filter groups based on the result of an aggregation function. Its syntax is the same as that of the \texttt{WHERE} clause, except that conditions may reference aggregation functions such as \texttt{COUNT(*)} or \texttt{AVG(\textit{field})}.
+
+\section{ORDER BY clause}
+The \texttt{ORDER BY} clause sorts the entries in the result by one or more fields. Sorting is done in ascending or descending order depending on whether the \texttt{ASC} or \texttt{DESC} keyword is specified; if no keyword is given, the default order is ascending.
+If more than one field is specified, the result is sorted primarily by the first field. For entries with the same value in that field, the next field is used for sorting, and so on.
+
+\section{LIMIT clause}
+The \texttt{LIMIT} clause restricts the number of entries returned by a query. It accepts a single positive integer argument. This clause is useful for previewing results or for performance reasons when working with large datasets.
+
+\section{Semantic annotations in AAQL}
+\label{sec:semantic-annotations}
+A human reading an AsyncAPI document will understand in most cases the semantics of the various elements by their name, description or other provided information. However, a machine needs an explicit declaration of the elements' semantics. For this purpose AAQL adopts for AsyncAPI documents the six extension properties listed in Table~\ref{tab:semantic-annotations}, which were introduced for OpenAPI documents in OAQL2~\cite{apostolakis2022}. All six are part of the annotation vocabulary supported by this work: when a description is inserted into the system, the metadata extractor (Chapter~\ref{chap:implementation}) recognises them and stores them as ordinary fields of the corresponding table entries, so that each of them can appear in the \texttt{WHERE} clause of a query exactly like any other field.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|l|l|p{6cm}|}
+\hline
+\textbf{Property} & \textbf{Applies to} & \textbf{Meaning} \\
+\hline
+\textit{x-refersTo} & Schema Object & The concept in a semantic model that describes an AsyncAPI element. \\
+\hline
+\textit{x-kindOf} & Schema Object & A specialization between an AsyncAPI element and a concept in a semantic model. \\
+\hline
+\textit{x-operationType} & Channel Object & Clarifies the semantic type of the operation performed by a channel. \\
+\hline
+\textit{x-mapsTo} & Schema Object & Links an element to a semantically equivalent element in the same description. \\
+\hline
+\textit{x-collectionOn} & Schema Object & Marks the property of a schema that holds a collection of items. \\
+\hline
+\textit{x-onResource} & Tag Object & Links a tag to the schema object (resource) it annotates. \\
+\hline
+\end{tabular}
+\caption{Semantic annotation extensions supported in AAQL.}
+\label{tab:semantic-annotations}
+\end{table}
+
+The value of \textit{x-refersTo}, \textit{x-kindOf} and \textit{x-operationType} is the URI of a concept in a semantic model, such as \texttt{https://schema.org/Person} or \texttt{https://schema.org/SearchAction}. The value of \textit{x-mapsTo}, \textit{x-collectionOn} and \textit{x-onResource} is not a concept URI but a reference within the description itself: the name of the semantically equivalent element, the name of the property holding the collection, and a reference to the annotated schema object, respectively.
+
+Of the six properties, only \textit{x-kindOf} triggers reasoning. Since it declares that an element is a \emph{specialisation} of a concept, a query on \textit{x-kindOf} must also return the elements annotated with any subclass of the queried concept, and discovering those subclasses requires the reasoner described in Chapter~\ref{chap:implementation}. The other five properties are matched without reasoning: \textit{x-refersTo} and \textit{x-operationType} are compared for exact equality with the queried URI, and \textit{x-mapsTo}, \textit{x-collectionOn} and \textit{x-onResource} are compared like ordinary string fields. The behaviour of each property is illustrated below on the following annotated fragment:
+\begin{verbatim}
+"channels": {
+  "users/search": {
+    "x-operationType": "https://schema.org/SearchAction",
+    ...
+  }
+},
+"components": {
+  "schemas": {
+    "User": {
+      "type": "object",
+      "x-refersTo": "https://schema.org/Person",
+      "x-collectionOn": "orders",
+      "properties": {
+        "buyer":  { "type": "string",
+                    "x-kindOf": "https://schema.org/Customer" },
+        "orders": { "type": "array" }
+      }
+    },
+    "Client": {
+      "type": "object",
+      "x-mapsTo": "User"
+    }
+  }
+},
+"tags": [
+  { "name": "users",
+    "x-onResource": "#/components/schemas/User" }
+]
+\end{verbatim}
+
+\begin{itemize}
+  \item \textbf{\textit{x-refersTo}} (exact match). The query \texttt{WHERE sc.x-refersTo = "https://schema.org/Person"} returns the \texttt{User} schema, because its annotation equals the queried URI\@. No reasoning is applied: a query for \texttt{https://schema.org/Thing} would \emph{not} return \texttt{User}, even though \textit{Person} is a subclass of \textit{Thing} in Schema.org.
+  \item \textbf{\textit{x-kindOf}} (reasoning). The query \texttt{WHERE sp.x-kindOf = "https://schema.org/Person"} returns the \texttt{buyer} property even though it is annotated with \textit{Customer}: the reasoner expands \textit{Person} into the set of its subclasses in the semantic model, \textit{Customer} among them, and the condition matches any of the expanded URIs.
+  \item \textbf{\textit{x-operationType}} (exact match). The query \texttt{WHERE c.x-operationType = "https://schema.org/SearchAction"} returns the \texttt{users/search} channel. As with \textit{x-refersTo}, the URI must match exactly.
+  \item \textbf{\textit{x-mapsTo}} (exact match). The query \texttt{WHERE sc.x-mapsTo IS NOT NULL} returns the schemas that are declared semantically equivalent to another element of the same description (here \texttt{Client}), and the equality form \texttt{WHERE sc.x-mapsTo = "User"} locates the elements mapped to a specific target.
+  \item \textbf{\textit{x-collectionOn}} (exact match). The query \texttt{WHERE sc.x-collectionOn IS NOT NULL} returns the schemas that represent collections, and \texttt{WHERE sc.x-collectionOn = "orders"} identifies \texttt{User} as a schema whose collection is held by its \texttt{orders} property.
+  \item \textbf{\textit{x-onResource}} (exact match). The query \texttt{WHERE t.x-onResource = "\#/components/schemas/User"} returns the \texttt{users} tag, connecting the tag to the resource it describes.
+\end{itemize}
+
+Section~\ref{sec:results-semantic} measures the cost of these queries: only \textit{x-kindOf} pays the additional cost of invoking the reasoner before the translated query is executed.
+
+\section{Example queries}
+In this section we present some examples of AAQL queries. The first query finds all services that use the MQTT protocol:
+\begin{verbatim}
+SELECT s.title, b.url
+FROM Service s JOIN Broker b ON s
+WHERE b.protocol = 'mqtt'
+\end{verbatim}
+The second query finds all channels that carry a subscribe operation, together with the name of their parent service:
+\begin{verbatim}
+SELECT s.title, c.name
+FROM Service s JOIN Channel c ON s JOIN Message m ON c
+WHERE m.operation = 'subscribe'
+\end{verbatim}
+The third query finds services with a message payload annotated to the ``Person'' concept:
+\begin{verbatim}
+SELECT s.title
+FROM Service s JOIN Channel c ON s JOIN Message m ON c
+WHERE m.x-refersTo = 'https://schema.org/Person'
+\end{verbatim}
+The fourth query finds services with a channel annotated to the ``SearchAction'' operation type:
+\begin{verbatim}
+SELECT s.title, c.name
+FROM Service s JOIN Channel c ON s
+WHERE c.x-operationType = 'https://schema.org/SearchAction'
+\end{verbatim}
+The fifth query counts the number of channels per protocol and returns only protocols with more than two channels:
+\begin{verbatim}
+SELECT b.protocol, COUNT(*) AS channelCount
+FROM Service s JOIN Broker b ON s JOIN Channel c ON s
+GROUP BY b.protocol
+HAVING COUNT(*) > 2
+ORDER BY channelCount DESC
+\end{verbatim}
+The sixth query uses \texttt{DISTINCT} to list the distinct protocols used across all stored services:
+\begin{verbatim}
+SELECT DISTINCT b.protocol
+FROM Service s JOIN Broker b ON s
+\end{verbatim}
+The seventh query uses the \texttt{BETWEEN} operator to find schema properties whose minimum length is between one and ten inclusive:
+\begin{verbatim}
+SELECT sc.schemaName, sp.propertyName
+FROM Service s JOIN SchemaDefinition sc ON s
+              JOIN SchemaProperty sp ON sc
+WHERE sp.minLength BETWEEN 1 AND 10
+\end{verbatim}
+The eighth query uses the \texttt{CONTAINS} operator to find messages whose name contains the substring ``Order'':
+\begin{verbatim}
+SELECT m.name
+FROM Service s JOIN Channel c ON s JOIN Message m ON c
+WHERE m.name CONTAINS 'Order'
+\end{verbatim}
+
+\section{Syntax}
+\label{sec:syntax}
+The BNF (Backus--Naur form) grammar of AAQL is given below.
+
+\begin{flushleft}
+\textit{query} ::= \textit{queryBody} \\
+\hspace*{1cm} | \textit{queryBody orderByClause} \\
+\hspace*{1cm} | \textit{queryBody limitClause} \\
+\hspace*{1cm} | \textit{queryBody orderByClause limitClause} \\[6pt]
+\textit{queryBody} ::= \textit{selectClauseFinal fromClause} \\
+\hspace*{1cm} | \textit{selectClauseFinal fromClause whereClause} \\
+\hspace*{1cm} | \textit{selectClauseFinal fromClause groupByClause} \\
+\hspace*{1cm} | \textit{selectClauseFinal fromClause whereClause groupByClause} \\
+\hspace*{1cm} | \textit{selectClauseFinal fromClause whereClause groupByClause havingClause} \\[6pt]
+\textit{selectClauseFinal} ::= \textit{selectClause} | SELECT * \\[6pt]
+\textit{selectClause} ::= \textit{selectClause} , \textit{field alias} \\
+\hspace*{1cm} | \textit{selectClause} , \textit{field} \\
+\hspace*{1cm} | \textit{selectClause} , \textit{aggFunc}(\textit{field}) \textit{alias} \\
+\hspace*{1cm} | \textit{selectClause} , \textit{aggFunc}() \textit{alias} \\
+\hspace*{1cm} | \textit{selectKeyword field alias} \\
+\hspace*{1cm} | \textit{selectKeyword field} \\[6pt]
+\textit{selectKeyword} ::= SELECT DISTINCT | SELECT \\[6pt]
+\textit{aggFunc} ::= COUNT | SUM | AVG | MIN | MAX \\[6pt]
+\textit{alias} ::= AS \textit{identifier} | \textit{identifier} \\[6pt]
+\textit{fromClause} ::= \textit{fromClause} JOIN \textit{identifier alias} ON \textit{identifier} \\
+\hspace*{1cm} | \textit{fromClause} JOIN \textit{identifier} ON \textit{identifier} \\
+\hspace*{1cm} | \textit{fromClause} JOIN \textit{identifier alias} ON \textit{field} = \textit{identifier} \\
+\hspace*{1cm} | \textit{fromClause} JOIN \textit{identifier} ON \textit{field} = \textit{identifier} \\
+\hspace*{1cm} | FROM \textit{identifier alias} \\
+\hspace*{1cm} | FROM \textit{identifier} \\[6pt]
+\textit{whereClause} ::= WHERE \textit{condition} \\[6pt]
+\textit{condition} ::= \textit{field operator value} \\
+\hspace*{1cm} | \textit{field operator field} \\
+\hspace*{1cm} | \textit{field} IN \textit{field} \\
+\hspace*{1cm} | \textit{field} IN ( \textit{value} {, \textit{value}} ) \\
+\hspace*{1cm} | \textit{field} BETWEEN \textit{value} AND \textit{value} \\
+\hspace*{1cm} | \textit{field} NOT BETWEEN \textit{value} AND \textit{value} \\
+\hspace*{1cm} | \textit{field} IS NULL \\
+\hspace*{1cm} | \textit{field} IS NOT NULL \\
+\hspace*{1cm} | \textit{field} LIKE \textit{value} \\
+\hspace*{1cm} | \textit{field} CONTAINS \textit{value} \\
+\hspace*{1cm} | ( \textit{condition} ) \\
+\hspace*{1cm} | \textit{condition} AND \textit{condition} \\
+\hspace*{1cm} | \textit{condition} OR \textit{condition} \\
+\hspace*{1cm} | \textit{condition} XOR \textit{condition} \\
+\hspace*{1cm} | NOT \textit{condition} \\[6pt]
+\textit{groupByClause} ::= GROUP BY \textit{field} {, \textit{field}} \\[6pt]
+\textit{havingClause} ::= HAVING \textit{condition} \\[6pt]
+\textit{orderByClause} ::= \textit{orderByClause} , \textit{field} ASC \\
+\hspace*{1cm} | \textit{orderByClause} , \textit{field} DESC \\
+\hspace*{1cm} | \textit{orderByClause} , \textit{field} \\
+\hspace*{1cm} | ORDER BY \textit{field} ASC \\
+\hspace*{1cm} | ORDER BY \textit{field} DESC \\
+\hspace*{1cm} | ORDER BY \textit{field} \\[6pt]
+\textit{limitClause} ::= LIMIT \textit{integer} \\[6pt]
+\textit{operator} ::= = | $<>$ | != | $<$ | $>$ | $<=$ | $>=$ \\[6pt]
+\textit{field} ::= \textit{identifier} . \textit{identifier} \\[6pt]
+\textit{value} ::= `\textit{literal}' | "\textit{literal}" | \textit{literal} | true | false | NULL \\[6pt]
+\textit{identifier} ::= \textit{letter} | \textit{identifier letter} | \textit{identifier digit} | \textit{identifier} \_ | \textit{identifier} -
+\end{flushleft}
+
+The hyphen in the \textit{identifier} rule allows the semantic extension fields of Section~\ref{sec:semantic-annotations} (\texttt{x-refersTo}, \texttt{x-kindOf}, \texttt{x-operationType}, \texttt{x-mapsTo}, \texttt{x-collectionOn} and \texttt{x-onResource}) to be written as field names. It does not introduce any ambiguity, since AAQL defines no arithmetic subtraction operator.
+
+\subsection*{Railroad diagrams}
+\begin{figure}[H]\centering\includegraphics[width=1.1\textwidth]{query.png}\caption{Railroad diagram: \texttt{query}}\label{fig:rr-query}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.6\textwidth]{selectClause.png}\caption{Railroad diagram: \texttt{selectClause}}\label{fig:rr-selectClause}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{fromClause.png}\caption{Railroad diagram: \texttt{fromClause}}\label{fig:rr-fromClause}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.35\textwidth]{whereClause.png}\caption{Railroad diagram: \texttt{whereClause}}\label{fig:rr-whereClause}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.261\textwidth]{condition.png}\caption{Railroad diagram: \texttt{condition}}\label{fig:rr-condition}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{compExpr.png}\caption{Railroad diagram: \texttt{compExpr}}\label{fig:rr-compExpr}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.4\textwidth]{groupByClause.png}\caption{Railroad diagram: \texttt{groupByClause}}\label{fig:rr-groupByClause}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.55\textwidth]{orderByClause.png}\caption{Railroad diagram: \texttt{orderByClause}}\label{fig:rr-orderByClause}\end{figure}
+
+% ════════════════════════════════════════════════════════════════════════════
+% CHAPTER 5 — Implementation
+% ════════════════════════════════════════════════════════════════════════════
+\chapter{Implementation}
+\label{chap:implementation}
+
+\section{Choice of tools}
+The system is implemented in JavaScript and runs on the Node.js runtime environment~\cite{nodejs}, version 16 or later. Node.js was chosen because it provides an asynchronous, event-driven execution model that is well suited for a service that handles concurrent query requests, and because its ecosystem offers mature libraries for both HTTP server programming and MongoDB access.
+The web server is built with Express.js~\cite{expressjs}, version 4.18, a lightweight framework for Node.js that simplifies the definition of HTTP routes and middleware. Express.js handles all incoming REST requests, including document submission and query execution.
+The database used is MongoDB~\cite{mongodb}, version 6.0, accessed through the official MongoDB Node.js driver. Although AAQL is syntactically close to SQL, a NoSQL document store rather than a relational database was chosen, for two reasons:
+\begin{itemize}
+  \item \textbf{To avoid the cost of joins.} The AAQL tables have the same hierarchical structure as an AsyncAPI description, since each table corresponds to an AsyncAPI object. By storing a description as a single JSON document this structure is kept intact, so that joins between tables become \texttt{\$unwind} operations on embedded arrays rather than joins across separate tables.
+  \item \textbf{To support loosely typed fields.} A relational schema requires every column to declare a fixed data type and size in advance. Many fields of an AsyncAPI document, however, may hold values of different types and of unbounded size (for example a \texttt{default} value or an \texttt{enum} list), which a document store accommodates without a predefined schema.
+\end{itemize}
+
+Among the available document stores, we considered MongoDB, Couchbase and CouchDB, as well as the graph database Neo4j. A comparative study of five NoSQL systems~\cite{nosqlcomparison} reports MongoDB among the fastest for document-oriented workloads, second only to the key--value store Redis, which is not suited to storing and querying nested JSON documents. A later study comparing Neo4j, MongoDB and PostgreSQL~\cite{neo4jcomparison} likewise 
+finds MongoDB faster than Neo4j for this kind of data.
+
+On these grounds we chose MongoDB for our system. Two of its features are central to this work. First, it stores the hierarchical JSON structure of an AsyncAPI description directly as a nested document, without decomposing it into rows and tables. Second, it offers the \emph{aggregation pipeline}, a query mechanism in which a query is written as a sequence of simple data-transformation stages (e.g.\ \texttt{\$match} filters documents, \texttt{\$unwind} flattens an embedded array, \texttt{\$project} selects fields, \texttt{\$group} aggregates, \texttt{\$sort} orders the result) that are applied one after the other, the output of each stage feeding the next. As Section~\ref{sec:translation-algorithm} shows, every AAQL construct can be translated into such stages, so a complete AAQL query always corresponds to one aggregation pipeline.
+
+AsyncAPI documents submitted to the system are validated and parsed using the official \texttt{@asyncapi/parser} library, version 2.0~\cite{asyncapiparser}. YAML-formatted documents are parsed using the \texttt{yaml} library prior to ingestion. Logging is handled by \texttt{winston}, a widely used logging framework for Node.js: it records the operation of the server (received requests, executed queries, errors) as timestamped entries with configurable severity levels, and can direct this output to the console or to log files. It plays no role in query processing and is used only for monitoring and debugging the service.
+
+
+The lexer, parser and query translator components of AAQL are implemented from scratch without the use of any parser-generator framework, in order to keep the dependency footprint minimal and to allow precise control over error messages and AST structure.
+
+As discussed in the previous chapter, the \texttt{x-kindOf} annotation marks a schema element as a \emph{specialisation} of a concept, so a query on \texttt{x-kindOf} must also return the elements annotated with a more specific concept --- that is, with a subclass of the queried one. Discovering these subclasses requires a reasoner, because a semantic model usually states only the direct subclass relations and leaves the indirect ones to be inferred from the transitivity of \texttt{rdfs:subClassOf}. For this purpose the system implements a lightweight transitive reasoner, modelled on the \texttt{TransitiveReasoner} of Apache Jena, that computes the reflexive and transitive closure of the \texttt{rdfs:subClassOf} relation. The class hierarchy is taken from the Schema.org vocabulary, a curated subset of which is loaded when the server starts; additional or domain-specific ontologies can be supplied through a configuration file.
+
+As a concrete example, consider the condition \texttt{sc.x-kindOf = "https://schema.org/Person"}. Starting from the \texttt{Person} concept, the reasoner computes the closure of \texttt{rdfs:subClassOf}, which in the loaded subset yields \texttt{Person} together with its subclasses \texttt{Employee}, \texttt{Customer}, \texttt{User} and \texttt{Author}. Because \texttt{x-kindOf} asks for a strict specialisation, the queried concept itself is then dropped, leaving only its subclasses, and the resulting set is matched against \emph{both} semantic annotation fields, \texttt{x-refersTo} and \texttt{x-kindOf}, so that a schema qualifies through either annotation:
+\begin{verbatim}
+{ "$or": [
+  { "x-refersTo": { "$in": [
+      "https://schema.org/Employee",
+      "https://schema.org/Customer",
+      "https://schema.org/User",
+      "https://schema.org/Author"
+    ] } },
+  { "x-kindOf": { "$in": [
+      "https://schema.org/Employee",
+      "https://schema.org/Customer",
+      "https://schema.org/User",
+      "https://schema.org/Author"
+    ] } }
+] }
+\end{verbatim}
+
+In this way a schema annotated as a kind of \texttt{Customer} is returned even though the query asked for \texttt{Person}, because \texttt{Customer} is a subclass of \texttt{Person}. A query on \texttt{x-refersTo}, by contrast, is not expanded into subclasses: the concept is matched exactly, although still against both annotation fields. A query on \texttt{x-operationType} is likewise matched exactly, but only against the \texttt{x-operationType} field. 
+
+To summarise the treatment of the six annotation properties of Section~\ref{sec:semantic-annotations} during translation: \texttt{x-kindOf} is the only property that triggers the reasoner, and its condition is expanded into the \texttt{\$in} set shown above; \texttt{x-refersTo} is matched exactly against both \texttt{x-refersTo} and \texttt{x-kindOf}; \texttt{x-operationType} is matched exactly against its own field only; and \texttt{x-mapsTo}, \texttt{x-collectionOn} and \texttt{x-onResource} receive no semantic treatment at all --- a condition on them is translated like a condition on any ordinary string field of the metadata.
+
+
+
+\paragraph{AsyncAPI version support.} The metadata extractor component supports both AsyncAPI version  2.x and version 3.0 documents. Version detection is performed by inspecting the \texttt{asyncapi} field of the submitted document. For 2.x documents, channels and their publish/subscribe operations are extracted directly from the channel objects. For version 3.0 documents, operations are declared in a separate top-level \texttt{operations} section and are processed by the dedicated \texttt{extractChannelsV3} method, which resolves each operation reference back to its channel. In version 3.0 the \texttt{host} field of a server replaces the 2.x \texttt{url} field; the extractor handles this by synthesising a full URL from the host and protocol values when a \texttt{url} field is absent.
+
+\section{Description of system}
+This section describes how AsyncAPI descriptions are stored and how AAQL queries are executed over them. Before any query can be answered efficiently, each description must be transformed into a representation that is suitable for querying and indexing. The need for this transformation stems from the way AsyncAPI documents organise their information.
+
+An AsyncAPI description stores much of its information as object \emph{keys} rather than values. Channel names, message names, schema names and server names all appear as keys that hold further AsyncAPI objects; for example, in \texttt{channels: \{ "user/signedup": \{ ... \} \}} the channel \texttt{user/signedup} is a key, not a value. This makes querying difficult, because the path to any nested field depends on these keys, and it makes indexing impractical, since an index is built on fields located at a predefined path.
+
+A second difficulty is that the same piece of information may be expressed in different ways or found in different places (i.e., in different objects) of the document. A message may be defined inline or referenced through a \texttt{\$ref} into \texttt{components/messages}; a schema may use \texttt{\$ref} references and composite constructs such as \texttt{allOf}, \texttt{anyOf} and \texttt{oneOf}; and the structure itself differs between versions. Querying the raw documents would therefore require resolving these references and reconciling the version differences at query time.
+
+To avoid paying this cost on every query, the system performs the work once, in advance: it extracts the information from each AsyncAPI description and stores it as a single \emph{metadata object}. Each metadata object is a JSON document with a fixed nested structure that mirrors the twelve AAQL tables of Chapter~\ref{chap:tables}: \texttt{\$ref} references are resolved, composite schemas are normalised, and the 2.x and 3.0 forms are unified into the same representation. Because every field then lives at a known, predefined path, the metadata objects can be traversed by MongoDB aggregation pipelines and indexed efficiently on these known nested paths. All AAQL queries are executed on these metadata objects.
+
+The system that builds these metadata objects and answers queries over them consists of two main components: an Express.js web server that handles HTTP requests from clients, and a MongoDB database that stores the extracted metadata and executes the queries. When a client submits an AAQL query, the server passes it through a pipeline of four stages: lexical analysis, parsing, translation and execution. The lexer converts the query string into a stream of tokens. The parser processes the token stream and produces an Abstract Syntax Tree (AST). The translator converts the AST into a MongoDB aggregation pipeline. Finally, the pipeline is executed against the database and the results are returned to the client. Figure~\ref{fig:system-architecture} shows the overall structure of these components and the flow of data between them.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  box/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=3cm, minimum height=0.95cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white,
+             minimum width=3.4cm, minimum height=0.95cm, align=center},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt, line cap=round},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt, align=center}
+]
+\draw[rounded corners=5pt, draw=violet!55, fill=violet!8] (0,-4.6) rectangle (4.4,0.8);
+\node[font=\bfseries] at (2.2,0.45) {MongoDB};
+\draw[rounded corners=5pt, draw=violet!55, fill=violet!8] (5.6,-4.6) rectangle (9.4,0.8);
+\node[font=\bfseries] at (7.5,0.45) {Server};
+\node[box] (meta) at (2.2,-0.7) {\texttt{asyncapi\_metadata}};
+\node[box] (orig) at (2.2,-2.9) {\texttt{asyncapi\_originals}};
+\node[box] (trans) at (7.5,-0.7) {AAQL\\Translator};
+\node[box] (ins)   at (7.5,-2.1) {Description\\Insertion};
+\node[box] (retr)  at (7.5,-3.7) {Description\\Retrieval};
+\node[io]  (qin)   at (12.4,-0.7) {\textbf{Input:}\\AAQL query};
+\node[io]  (din)   at (12.4,-2.1) {\textbf{Input:}\\AsyncAPI description};
+\node[io]  (idin)  at (12.4,-3.7) {\textbf{Input:}\\id};
+\node[io]  (out)   at (12.4,-5.6) {\textbf{Output:}\\Query results /\\AsyncAPI description};
+\draw[arr] (qin.west)  -- (trans.east);
+\draw[arr] (din.west)  -- (ins.east);
+\draw[arr] (idin.west) -- (retr.east);
+\draw[arr] (trans.west) -- node[lbl,above]{query}  (meta.east);
+\draw[arr] (ins.west)   -- node[lbl,above,pos=0.6]{insert} (meta.south);
+\draw[arr] (ins.west)   -- node[lbl,below,pos=0.6]{insert} (orig.east);
+\draw[arr] (retr.west)  -- node[lbl,above,pos=0.55]{query} (orig.south);
+\draw[arr] (7.5,-4.6) -- (7.5,-5.6) -- (out.west);
+\end{tikzpicture}%
+}
+\caption{Architecture of the AAQL system.}
+\label{fig:system-architecture}
+\end{figure}
+
+As shown in Figure~\ref{fig:system-architecture}, the system serves three kinds of request. An AAQL query is passed to the translator, which turns it into an aggregation pipeline and executes it against the \texttt{asyncapi\_metadata} collection, returning the query results to the client. A submitted AsyncAPI description is handed to the description-insertion component, which stores the extracted metadata in \texttt{asyncapi\_metadata} and the original document in \texttt{asyncapi\_originals}. Finally, a request carrying a \texttt{Service.id} retrieves the corresponding original description from \texttt{asyncapi\_originals}.
+
+\subsection{Server}
+\label{sec:server}
+The Express.js server handles each incoming HTTP request and exposes a set of REST endpoints. The main endpoints are listed in Table~\ref{tab:endpoints}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|l|p{6.8cm}|}
+\hline
+\textbf{Path} & \textbf{Method} & \textbf{Description} \\
+\hline
+\texttt{/} & GET & Returns a JSON document describing the service and its endpoints. \\
+\hline
+\texttt{/insertDescription} & POST & The request body must be a valid AsyncAPI description. The server extracts its metadata, stores both the metadata object and the original description, and responds with status 201 and the generated \texttt{Service.id}. \\
+\hline
+\texttt{/api/query} & POST & The request body must contain a valid AAQL query. The server executes it and returns status 200 with the results in the response body. \\
+\hline
+\texttt{/api/query/batch} & POST & Executes up to ten AAQL queries supplied in a single request and returns their results together. \\
+\hline
+\texttt{/description/:id} & GET & Returns the original AsyncAPI description whose \texttt{Service.id} equals \texttt{:id}, or status 404 if no such description exists. \\
+\hline
+\texttt{/api/tables} & GET & Returns the list of available AAQL tables. \\
+\hline
+\texttt{/api/table/:name} & GET & Returns the schema (fields and indexes) of a single table. \\
+\hline
+\texttt{/api/validate} & GET & Checks the syntax of a query passed as a parameter, without executing it. \\
+\hline
+\texttt{/health} & GET & A health-check endpoint used for monitoring. \\
+\hline
+\end{tabular}
+\caption{Main REST endpoints exposed by the server.}
+\label{tab:endpoints}
+\end{table}
+
+If the server encounters an error while processing a request, it responds with a status code of 400 and an error message in the response body.
+The results of a query are returned in JSON format. The response body is an array of JSON objects, where each object represents one entry of the result and each key--value pair corresponds to a selected field with its value. The key of a field is its name prefixed by the alias of the table it belongs to. For example, the query
+\begin{verbatim}
+SELECT m.name, m.contentType
+FROM Service s JOIN Channel c ON s JOIN Message m ON c
+\end{verbatim}
+returns results of the following form:
+\begin{verbatim}
+[
+  { "m.name": "...", "m.contentType": "..." },
+  { "m.name": "...", "m.contentType": "..." },
+  ...
+]
+\end{verbatim}
+If a selected field is \texttt{NULL} in an entry, its key--value pair is omitted from the corresponding object. If all selected fields of an entry are \texttt{NULL}, the object is omitted from the response altogether.
+
+\subsection{Database}
+\label{sec:database}
+The MongoDB instance contains a single database (named \texttt{asyncapi-lab} by default, configurable through an environment variable) with two collections:
+\begin{itemize}
+  \item \texttt{asyncapi\_metadata}: contains the metadata objects built from the AsyncAPI descriptions. Every AAQL query is executed on this collection, and the nested-path indexes described in Section~\ref{sec:indexing} are built on it.
+  \item \texttt{asyncapi\_originals}: contains the original AsyncAPI descriptions, each stored together with its \texttt{Service.id}. This collection is consulted when a client requests a description through the \texttt{GET /description/:id} endpoint.
+\end{itemize}
+
+Although AAQL uses SQL-like syntax, the underlying database is a NoSQL document store. As a result, SQL constructs such as \texttt{SELECT}, \texttt{WHERE} and \texttt{JOIN} have no direct equivalent in MongoDB and must be translated into aggregation pipeline stages. Table~\ref{tab:aaql-mongo-mapping} shows how each AAQL construct maps to the corresponding MongoDB stage.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|l|l|p{5.5cm}|}
+\hline
+\textbf{AAQL construct} & \textbf{MongoDB stage} & \textbf{Description} \\
+\hline
+\texttt{FROM table} & \texttt{\$project} + \texttt{\$unwind} & Extracts and flattens the target array \\
+\hline
+\texttt{JOIN table ON parent} & \texttt{\$addFields} + \texttt{\$unwind} & Adds the child array and unwinds it \\
+\hline
+\texttt{WHERE condition} & \texttt{\$match} & Filters documents \\
+\hline
+\texttt{SELECT fields} & \texttt{\$project} & Retains only the specified fields \\
+\hline
+\texttt{SELECT DISTINCT} & \texttt{\$group} + \texttt{\$replaceRoot} & Groups to remove duplicates \\
+\hline
+\texttt{GROUP BY fields} & \texttt{\$group} & Groups and applies accumulators \\
+\hline
+\texttt{HAVING condition} & \texttt{\$match} (after \texttt{\$group}) & Filters groups \\
+\hline
+\texttt{ORDER BY field} & \texttt{\$sort} & Sorts the result \\
+\hline
+\texttt{LIMIT n} & \texttt{\$limit} & Restricts result size \\
+\hline
+\texttt{COUNT(*)} & \texttt{\$sum: 1} & Counts documents in group \\
+\hline
+\texttt{field LIKE pattern} & \texttt{\$regex} & Pattern matching with wildcards \\
+\hline
+\texttt{field IS NULL} & \texttt{\$exists: false} & Checks field absence \\
+\hline
+\texttt{x-kindOf = uri} & \texttt{\$in} (expanded) & Reasoning-expanded URI match \\
+\hline
+\end{tabular}
+\caption{Mapping between AAQL constructs and MongoDB aggregation stages.}
+\label{tab:aaql-mongo-mapping}
+\end{table}
+
+\section{Single collection design}
+\label{sec:single-collection}
+All metadata documents are stored in a single MongoDB collection named \texttt{asyncapi\_metadata}. Each document in the collection corresponds to one AsyncAPI description and contains all twelve AAQL tables as nested arrays. For example, the channels of a service are stored in an array named \texttt{Channel} directly inside the service document, and the messages of each channel are stored in an array named \texttt{Message} inside each channel entry.
+This design was chosen over the alternative of storing each table in a separate MongoDB collection. The main advantage is that JOIN operations between tables can be expressed as \texttt{\$unwind} stages on nested arrays rather than as cross-collection \texttt{\$lookup} operations. A \texttt{\$lookup} between two large collections requires MongoDB to scan one collection for every document in the other, while an \texttt{\$unwind} on an embedded array is performed entirely within the document that is already in memory. For the query workload of AAQL, where most queries join between two or three hierarchically related tables, the single-collection approach consistently outperforms the multi-collection alternative.
+
+More concretely, a join such as \texttt{Service s JOIN Broker b ON s} is processed in a single pass over the collection. Each metadata document is streamed through the pipeline once; the \texttt{\$unwind} stage replaces the document with one copy per element of its embedded \texttt{Broker} array (or with a single copy carrying a null \texttt{b} field when the array is empty, which implements the left-join semantics of Section~\ref{sec:joins} through the \texttt{preserveNullAndEmptyArrays} option). Because parent and child are stored together, the parent--child correspondence is given by the physical structure of the document itself: no key comparison, index probe or matching algorithm is needed, in contrast to the hash- or index-based join algorithms of relational databases. The cost of a join is therefore linear in the number of result entries it produces, and the expensive part of a query is not the join itself but the size of the intermediate result set that subsequent stages must process (Section~\ref{sec:performance}).
+The main disadvantage of this design is that sorting the final result set is always performed in memory, because the \texttt{\$sort} stage is applied after the field-renaming stages of the pipeline and cannot use a collection-level index. This is the primary cause of the high execution times observed for queries with an \texttt{ORDER BY} clause (see Section~\ref{sec:performance}).
+
+
+\section{Metadata format}
+Each metadata document stored in the \texttt{asyncapi\_metadata} collection follows a fixed nested structure that mirrors the AAQL table hierarchy shown in Figure~\ref{fig:metadata-structure}. The top-level fields of the document correspond to the \texttt{Service} table. Each child table is embedded as an array whose name matches the AAQL table name.
+The following example shows the skeleton of a metadata document:
+\begin{verbatim}
+{
+  "id": "<uuid>",
+  "title": "IoT Sensor Service",
+  "version": "1.0.0",
+  "asyncapiVersion": "2.6.0",
+  "defaultContentType": "application/json",
+  "Broker": [
+    { "name": "mqtt-broker", "protocol": "mqtt",
+      "url": "mqtt://broker.example.com",
+      "host": "broker.example.com", "port": 1883 }
+  ],
+  "Channel": [
+    { "name": "sensors/{id}/data",
+      "hasPub": true, "hasSub": false,
+      "Message": [
+        { "operation": "publish", "name": "SensorReading",
+          "contentType": "application/json",
+          "MessageContent": [ { ... } ] }
+      ],
+      "Parameter": [ { "parameterName": "id", "type": "string" } ]
+    }
+  ],
+  "SchemaDefinition": [
+    { "schemaName": "SensorReading", "type": "object",
+      "SchemaProperty": [ ... ], "SchemaItem": [] }
+  ],
+  "Tag": [ ... ],
+  "Security": [ ... ]
+}
+\end{verbatim}
+The document is created by the \texttt{buildMetadataDocument} method of the \texttt{MetadataExtractor} class. A complete example is given in Appendix~\ref{app:metadata}.
+
+\section{Algorithm for inserting AsyncAPI descriptions}
+When a client submits an AsyncAPI document to the \texttt{POST /insertDescription} endpoint, the system processes it in the following steps:
+\begin{enumerate}
+  \item \textbf{Version detection.} The \texttt{asyncapi} field is inspected to determine whether the document follows the 2.x or 3.0 structure.
+  \item \textbf{Extraction.} The \texttt{MetadataExtractor.extract} method traverses the document and populates twelve flat arrays, one for each AAQL table. During this step, \texttt{\$ref} references are resolved using the document's \texttt{components} section, and composite schemas (\texttt{allOf}, \texttt{anyOf}, \texttt{oneOf}) are merged into a single flat schema object. Recursion is bounded to a depth of 12 levels to prevent infinite expansion of circular references.
+  \item \textbf{Build.} The \texttt{buildMetadataDocument} method assembles the flat arrays into the nested document structure. Child table entries are matched to their parents using the \texttt{serviceId} and parent-key fields (e.g.\ \texttt{channelName} for \texttt{Message} entries).
+  \item \textbf{Store.} The assembled metadata document is inserted into the \texttt{asyncapi\_metadata} collection using an upsert operation keyed on the \texttt{id} field. The original AsyncAPI document is also stored in a separate \texttt{asyncapi\_originals} collection for retrieval via the \texttt{GET /description/:id} endpoint.
+  \item \textbf{Index update.} If indexes have been initialized on the collection, MongoDB updates the relevant index entries as part of the insert.
+\end{enumerate}
+The extraction step dominates the processing time for a single document. For the test data used in this thesis (approximately 9 channels and 7 schema definitions per document on average), the extraction completes in under 10\,ms. The total time from HTTP request to response, including the MongoDB write, is typically under 50\,ms.
+To create the metadata object we mostly copy the information from the fields of the AsyncAPI description into the corresponding fields of the metadata object. However, some additional processing is needed for Reference objects and Schema objects, which is described in the following subsections.
+
+\subsection{Parsing reference objects}
+\label{sec:parsing-references}
+An AsyncAPI description may replace almost any object with a Reference object, that is, an object containing a single \texttt{\$ref} field whose value points to another object defined elsewhere in the same document, usually under the \texttt{components} section. For example, the following channel references a message that is defined once and reused in several channels:
+\begin{verbatim}
+"channels": {
+  "user/signedup": {
+    "subscribe": {
+      "message": {
+        "$ref": "#/components/messages/UserSignedUp"
+      }
+    }
+  }
+}
+\end{verbatim}
+When we encounter a Reference object during extraction, we replace it with the object it points to and continue parsing normally, so that the referenced message above is treated exactly as if it had been written inline inside the channel. Resolving references in this way allows the rest of the extractor to be written without any special handling for the place in which an object was originally defined.
+A Reference object may, directly or through a chain of intermediate references, point back to an object that contains it. Expanding such a schema naively would never terminate. To prevent this, we keep the set of references that lie on the current resolution path and abort a branch as soon as a reference that is already on that path is encountered, returning an empty schema in its place. In addition, a single component is frequently referenced from many places in the same description; expanding it in full at every occurrence would make the metadata object grow far beyond the size of the original description. We therefore expand a shared component in full only the first time it is met and, beyond a shallow depth, stop re-expanding a component that has already been expanded once in the same document. These two guards bound both the depth and the total size of the produced metadata object without affecting the result of queries.
+
+\subsection{Parsing schema objects}
+\label{sec:parsing-schemas}
+The payloads of messages and the objects under \texttt{components.schemas} are described with the JSON Schema vocabulary adopted by AsyncAPI. A schema validates a JSON value, called an instance, by specifying rules about its type, structure and contents. The same expressive power that makes JSON Schema suitable for validation makes it awkward to query directly, because a single logical schema can be written as a composition of several subschemas. To keep queries simple, we convert every schema into one or more \emph{simple} objects, each holding the constraints that an instance can be checked against, and store them as \texttt{SchemaDefinition} entries. The properties and array items of a schema are stored separately as \texttt{SchemaProperty} and \texttt{SchemaItem} entries, so that queries can inspect the internal structure of a schema.
+A schema describing an object uses further schema objects to describe its properties. These may appear under the \texttt{properties}, \texttt{patternProperties}, \texttt{additionalProperties} or \texttt{unevaluatedProperties} keywords; we parse all of them and store the resulting objects as \texttt{SchemaProperty} entries. Similarly, a schema describing an array uses schema objects under \texttt{items}, \texttt{prefixItems}, \texttt{contains} or \texttt{unevaluatedItems} to describe its elements; these are stored as \texttt{SchemaItem} entries.
+A schema object may also be a composition of other schema objects. We handle each composition keyword as follows.
+The \texttt{allOf} keyword provides an array of subschemas that must all be valid. We merge the key--value pairs of every subschema into the parent schema. When the same key appears in more than one subschema with differing scalar values, the values are combined into an array, so that no constraint is lost:
+\begin{verbatim}
+Original                    Simplified
+{                           {
+  "allOf": [                  "type": "number",
+    { "type": "number",       "multipleOf": [4, 5],
+      "multipleOf": 4,        "default": 20
+      "default": 20 },      }
+    { "type": "number",
+      "multipleOf": 5 }
+  ]
+}
+\end{verbatim}
+The \texttt{oneOf} keyword provides an array of subschemas, exactly one of which must be valid. We produce one simple object for each subschema, merging it with the parent schema:
+\begin{verbatim}
+Original                    Simplified
+{                           [
+  "type": "number",           { "type": "number",
+  "oneOf": [                    "multipleOf": 5 },
+    { "multipleOf": 5 },      { "type": "number",
+    { "multipleOf": 3 }         "multipleOf": 3 }
+  ]                         ]
+}
+\end{verbatim}
+The \texttt{anyOf} keyword provides an array of subschemas of which at least one must be valid. Producing every simplified object would require one object for each combination of subschemas, so an \texttt{anyOf} of ten subschemas would produce $2^{10}-1 = 1023$ objects. To avoid this combinatorial explosion, and because queries check for the presence of specific key--value pairs rather than perform full validation, we treat \texttt{anyOf} exactly like \texttt{allOf} and merge all of its subschemas into the parent. The consequence is that two schemas that differ only in using \texttt{allOf} or \texttt{anyOf} over the same subschemas produce identical metadata, and are therefore returned by exactly the same AAQL queries. This approximation is deliberate and errs on the side of completeness: every key--value pair declared in any subschema is present in the merged object, so any query looking for that pair will find the schema. What is lost is precision in corner cases --- the merged object may combine constraints drawn from alternative branches that no single instance would satisfy together, so a query matching such a combination may return a schema that a strict interpretation of \texttt{anyOf} would exclude. For a search system, whose purpose is to locate candidate descriptions for a human to inspect rather than to validate instances, returning such extra candidates is preferable to missing relevant ones.
+The \texttt{not} keyword provides a schema that the instance must \emph{not} validate against. Since our system answers a query by checking whether the requested key--value pairs are present in a schema object, a negated constraint has no positive value to match, and we therefore omit the \texttt{not} keyword. Note that omitting \texttt{not} does not limit the user's ability to write negative \emph{queries}: the AAQL operators \texttt{<>}, \texttt{NOT}, \texttt{NOT BETWEEN} and \texttt{IS NULL} are evaluated against the values stored in the metadata, not against the discarded \texttt{not} subschemas. For example, the query \texttt{SELECT se.name FROM Security se WHERE se.type <> 'oauth2'} returns every security scheme whose stored \texttt{type} has a value other than \texttt{oauth2}, and \texttt{WHERE se.type IS NULL} finds the schemes in which the field is absent altogether; neither query involves the \texttt{not} keyword of JSON Schema. The only information that becomes unsearchable is the content of the negated subschemas themselves --- one cannot ask, for instance, for the schemas that declare ``the payload must \emph{not} be a number'' --- a kind of query we consider of little practical value.
+The \texttt{if}, \texttt{then} and \texttt{else} keywords validate the instance conditionally: when the instance satisfies the \texttt{if} schema it must also satisfy \texttt{then}, and otherwise it must satisfy \texttt{else}. An instance therefore always matches one of two shapes: (\texttt{if} and \texttt{then}) together, or (not \texttt{if}) and \texttt{else}. This is exactly the meaning of
+\begin{verbatim}
+{ "oneOf": [ { "allOf": [ if, then ] },
+             { "allOf": [ { "not": if }, else ] } ] }
+\end{verbatim}
+so we rewrite the conditional into this form and normalise it with the rules already described: the \texttt{oneOf} produces one simple object per branch, the \texttt{allOf} merges the schemas within each branch, and the \texttt{not} subschema of the second branch is omitted as described above, leaving \texttt{else} as the second alternative. The reason for this rewriting is uniformity: instead of implementing dedicated extraction logic for conditional schemas, the conditional is reduced to composition keywords the extractor already handles, and both shapes that an instance may take become simple, queryable objects. Finally, the \texttt{dependentSchemas} keyword defines a schema that the instance must satisfy when a given property is present; we merge its key--value pairs into the parent schema.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  box/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=2.4cm, minimum height=0.95cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white,
+             minimum width=2.4cm, minimum height=0.95cm, align=center},
+  phasebox/.style={rectangle, rounded corners=3pt, draw=violet!55, fill=violet!12,
+                   minimum width=2.5cm, minimum height=1.2cm, align=center},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt, line cap=round},
+  dash/.style={-{Stealth[length=7pt,width=6pt]}, line width=0.9pt, black!55,
+               dashed, rounded corners=4pt},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt, align=center}
+]
+% ─── main flow ───
+\node[io]  (schema) at (0,0)    {Schema\\object};
+\node[box] (refs)   at (3.1,0)  {\$ref\\resolution};
+\node[box] (norm)   at (6.4,0)  {Composition\\normalisation};
+\node[box] (simple) at (10.0,0) {Simple\\object(s)};
+\node[io]  (sd)     at (13.7,0) {\texttt{SchemaDefinition}\\entries};
+\node[io]  (sp)     at (11.4,-2.3) {\texttt{SchemaProperty}\\entries};
+\node[io]  (si)     at (16.0,-2.3) {\texttt{SchemaItem}\\entries};
+\draw[arr] (schema.east) -- (refs.west);
+\draw[arr] (refs.east)   -- (norm.west);
+\draw[arr] (norm.east)   --  (simple.west);
+\draw[arr] (simple.east) -- (sd.west);
+\draw[arr] (sd.south) -- node[lbl,left,pos=0.55]{properties}  (sp.north);
+\draw[arr] (sd.south) -- node[lbl,right,pos=0.55]{items}      (si.north);
+% ─── composition keyword handling ───
+\node[phasebox] (k1) at (0.6,-5.0)  {\texttt{allOf}\\merge\\subschemas};
+\node[phasebox] (k2) at (3.5,-5.0)  {\texttt{oneOf}\\one object per\\subschema};
+\node[phasebox] (k3) at (6.4,-5.0)  {\texttt{anyOf}\\merged like\\\texttt{allOf}};
+\node[phasebox] (k4) at (9.3,-5.0)  {\texttt{not}\\omitted};
+\node[phasebox] (k5) at (12.2,-5.0) {\texttt{if/then/else}\\rewritten to\\\texttt{oneOf}/\texttt{allOf}};
+\node[phasebox] (k6) at (15.5,-5.0) {\texttt{dependent-}\\\texttt{Schemas}\\merged};
+\draw[draw=violet!55, dashed, rounded corners=5pt] (-1.0,-6.2) rectangle (17.1,-3.9);
+\node[font=\small\bfseries, violet!60] at (8.0,-3.6) {Composition keyword handling};
+\draw[dash] (norm.south) -- (6.4,-3.6);
+\end{tikzpicture}%
+}
+\caption{Parsing of schema objects. Every schema is first stripped of \texttt{\$ref} references (Section~\ref{sec:parsing-references}), then its composition keywords are normalised into one or more \emph{simple} objects, which are stored as \texttt{SchemaDefinition} entries; the properties and array items of each simple object are stored as \texttt{SchemaProperty} and \texttt{SchemaItem} entries. The lower row summarises how each composition keyword is handled.}
+\label{fig:schema-parsing}
+\end{figure}
+
+\section{Query translation algorithm}
+\label{sec:translation-algorithm}
+An AAQL query is translated into a MongoDB aggregation pipeline by the \texttt{QueryTranslator} class. The translation proceeds in four steps, applied in the order described below. Each step appends one or more pipeline stages to the final pipeline that will be sent to MongoDB. Figure~\ref{fig:aaql-translation} summarises the whole process.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  box/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=2.3cm, minimum height=0.95cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white,
+             minimum width=2.3cm, minimum height=0.95cm, align=center},
+  phasebox/.style={rectangle, rounded corners=3pt, draw=violet!55, fill=violet!12,
+                   minimum width=2.7cm, minimum height=1.1cm, align=center},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt, line cap=round},
+  dash/.style={-{Stealth[length=7pt,width=6pt]}, line width=0.9pt, black!55,
+               dashed, rounded corners=4pt},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt, align=center}
+]
+\node[io]  (q)     at (0,0)  {AAQL\\query};
+\node[box] (lex)   at (3,0)  {Lexer};
+\node[box] (par)   at (6,0)  {Parser};
+\node[box] (tr)    at (9,0)  {Translator};
+\node[box] (mongo) at (12,0) {MongoDB\\execution};
+\node[io]  (res)   at (15,0) {Results};
+\draw[arr] (q.east)     -- (lex.west);
+\draw[arr] (lex.east)   -- node[lbl,above]{tokens}   (par.west);
+\draw[arr] (par.east)   -- node[lbl,above]{AST}       (tr.west);
+\draw[arr] (tr.east)    -- node[lbl,above]{pipeline}  (mongo.west);
+\draw[arr] (mongo.east) -- node[lbl,above]{documents} (res.west);
+\node[phasebox] (s1) at (2.4,-3.3)  {Step 1\\FROM clause};
+\node[phasebox] (s2) at (6.0,-3.3)  {Step 2\\WHERE clause};
+\node[phasebox] (s3) at (9.6,-3.3)  {Step 3\\early match};
+\node[phasebox] (s4) at (13.4,-3.3) {Step 4\\SELECT \&\\ORDER BY};
+\draw[arr] (s1.east) -- (s2.west);
+\draw[arr] (s2.east) -- (s3.west);
+\draw[arr] (s3.east) -- (s4.west);
+\node[lbl,left=2pt of s1]  {AST};
+\node[lbl,right=2pt of s4] {MongoDB\\pipeline};
+\draw[draw=violet!55, dashed, rounded corners=5pt] (0.7,-4.4) rectangle (15.0,-2.2);
+\node[font=\small\bfseries, violet!60] at (7.8,-2.0) {QueryTranslator.translate()};
+\draw[dash] (tr.south) -- (9,-2.0);
+\end{tikzpicture}%
+}
+\caption{Translation of an AAQL query. The translator builds the pipeline in four steps: Step~1 emits the \texttt{\$project}/\texttt{\$unwind} stages; Step~2 emits the \texttt{\$match} for WHERE; Step~3 produces the early \texttt{\$match} on full nested paths (placed at the beginning of the pipeline); Step~4 emits the \texttt{\$project}, \texttt{\$group}, \texttt{\$sort} and \texttt{\$limit} stages.}
+\label{fig:aaql-translation}
+\end{figure}
+
+\subsection{Step 1: translating the FROM clause}
+\label{sec:step1}
+The \texttt{FROM} clause is translated into a sequence of \texttt{\$project}, \texttt{\$unwind} and \texttt{\$addFields} stages that extract and flatten the nested arrays stored in the single metadata document.
+The translator first builds a \emph{join tree} from the tables listed in the \texttt{FROM} clause. The root of the join tree is the table with the lowest nesting level in the metadata hierarchy. For each node in the tree the translator generates the following stages:
+\begin{enumerate}
+  \item A \texttt{\$project} stage that renames the nested array for the root table to its alias. For example, for a query starting with \texttt{FROM Service s}:
+\begin{verbatim}
+{ "$project": { "s": "$Service" } }
+\end{verbatim}
+  \item A \texttt{\$unwind} stage that flattens the projected array into one document per entry:
+\begin{verbatim}
+{ "$unwind": "$s" }
+\end{verbatim}
+  \item For each child table joined via \texttt{JOIN}, an \texttt{\$addFields} stage that extracts the child array from the parent document, followed by a \texttt{\$unwind} with \texttt{preserveNullAndEmptyArrays: true} to implement left-join semantics. For example, for \texttt{JOIN Broker b ON s}:
+\begin{verbatim}
+{ "$addFields": { "b": "$s.Broker" } }
+{ "$unwind": { "path": "$b",
+               "preserveNullAndEmptyArrays": true } }
+\end{verbatim}
+\end{enumerate}
+
+\subsection{Step 2: translating the WHERE clause}
+\label{sec:step2}
+The \texttt{WHERE} clause is translated into a \texttt{\$match} stage appended after all the \texttt{\$unwind} stages of Step~1. Each condition is translated to its MongoDB operator:
+\begin{itemize}
+  \item Comparison operators become \texttt{\$eq}, \texttt{\$ne}, \texttt{\$lt}, \texttt{\$gt}, \texttt{\$lte}, \texttt{\$gte}.
+  \item \texttt{LIKE} is translated to a \texttt{\$regex} expression.
+  \item \texttt{IN (values)} becomes \texttt{\$in}.
+  \item \texttt{BETWEEN val1 AND val2} becomes a \texttt{\$gte}/\texttt{\$lte} range.
+  \item \texttt{IS NULL} / \texttt{IS NOT NULL} become \texttt{\$exists: false} / \texttt{\$exists: true}.
+  \item \texttt{AND}, \texttt{OR}, \texttt{XOR} become \texttt{\$and}, \texttt{\$or} and a combination of these operators.
+  \item \texttt{NOT} becomes \texttt{\$nor}.  % FIX 3: was "$not"
+  \item A field-to-field comparison is translated to a \texttt{\$expr}.
+\end{itemize}
+When a condition references \texttt{x-kindOf}, the reasoner is invoked first to obtain all subclasses of the queried concept URI, and the condition is then translated to \texttt{\$in} containing the expanded URI set.
+
+\subsection{Step 3: creating the early match stage}
+\label{sec:step3}
+The \texttt{\$unwind} stages of Step~1 expand the dataset significantly before the \texttt{\$match} of Step~2 can filter it. To reduce this overhead, an \emph{early match} stage is inserted at the very beginning of the pipeline, before any \texttt{\$unwind} stages.
+The early match translates the same \texttt{WHERE} conditions using the full nested field paths of the metadata document. For example, a condition \texttt{b.protocol = "mqtt"} on the flattened document becomes:
+\begin{verbatim}
+{ "$match": { "Service.Broker.protocol": "mqtt" } }
+\end{verbatim}
+This stage allows MongoDB to use collection-level indexes to discard non-matching documents before the expensive \texttt{\$unwind} operations begin. Field-to-field comparisons are skipped in the early match because their evaluation requires the flattened document structure.
+
+\subsection{Step 4: translating SELECT and ORDER BY}
+\label{sec:step4}
+The \texttt{SELECT} clause is translated into a \texttt{\$project} stage that retains only the specified fields. If \texttt{SELECT DISTINCT} is used, a \texttt{\$group} stage eliminates duplicates before the projection.
+If a \texttt{GROUP BY} clause is present, a \texttt{\$group} stage is generated whose \texttt{\_id} contains the grouping fields and whose accumulator fields contain the aggregation functions (\texttt{\$sum}, \texttt{\$avg}, \texttt{\$min}, \texttt{\$max}). A \texttt{HAVING} clause is translated into a second \texttt{\$match} placed after the \texttt{\$group}.
+The \texttt{ORDER BY} clause is translated into a \texttt{\$sort} stage. A \texttt{LIMIT} clause becomes a \texttt{\$limit} stage at the end of the pipeline.
+The complete pipeline for the example query:
+\begin{verbatim}
+SELECT s.title, b.url
+FROM Service s JOIN Broker b ON s
+WHERE b.protocol = "mqtt"
+ORDER BY s.title ASC
+\end{verbatim}
+% FIX 5: field aliases use @ instead of . (MongoDB does not allow dots in field names)
+\noindent is therefore:
+\begin{verbatim}
+{ "$match": { "Service.Broker.protocol": "mqtt" } }
+{ "$project": { "s": "$Service" } }
+{ "$unwind": "$s" }
+{ "$addFields": { "b": "$s.Broker" } }
+{ "$unwind": { "path": "$b",
+               "preserveNullAndEmptyArrays": true } }
+{ "$match": { "b.protocol": "mqtt" } }
+{ "$sort": { "s.title": 1 } }
+{ "$project": { "_id": 0,
+                "s@title": "$s.title",
+                "b@url":   "$b.url" } }
+... result-shaping stages ...
+\end{verbatim}
+In the projection stage, a field alias that contains a dot is stored with the dot replaced by an \texttt{@} character, because MongoDB does not allow dots in field names; the engine restores the dots when it formats the results.
+
+\section{Equivalence of AAQL and translated queries}
+An AAQL query and the MongoDB aggregation pipeline produced by the translator are equivalent if they return identical result sets for every possible metadata collection. The equivalence follows from the construction of the translation algorithm:
+\begin{itemize}
+  \item The \texttt{\$unwind} stages of Step~1 produce exactly one output document for each combination of parent and child table entries, which is the same result as a left outer join in relational algebra.
+  \item The \texttt{\$match} stage of Step~2 filters the unrolled documents using the same conditions expressed in the AAQL \texttt{WHERE} clause, translated operator by operator.
+  \item The early match of Step~3 is a conservative approximation of the full \texttt{\$match}: it may pass additional documents that are filtered out later, but it never removes a document that should appear in the result.
+  \item The \texttt{\$project} stage of Step~4 selects the same fields named in the AAQL \texttt{SELECT} clause.
+\end{itemize}
+
+
+
+Comparing the two equivalent forms also illustrates the practical value of AAQL\@. The three-line query at the end of Section~\ref{sec:step4} corresponds to a pipeline of more than eight stages, in which the user would have to know that brokers are stored in an embedded array reachable through the path \texttt{Service.Broker}, unwind that array with the correct null-preserving option, repeat the filter on two different path spellings and rename the projected fields. AAQL hides all of this: the user writes tables and fields, and needs no knowledge of how an AsyncAPI document nests its objects or of MongoDB's operators. Appendix~\ref{app:queries} presents seven further representative AAQL queries side by side with the exact pipelines the translator produces for them, ranging from simple projections to grouping, semantic reasoning and wildcard expansion
+
+\section{Indexing}
+\label{sec:indexing}
+The system creates single-field MongoDB indexes on the nested document paths that the early match stage queries, so that the early \texttt{\$match} of Step~3 can be served by an index scan instead of a collection scan. Because every AAQL table is stored inside the single \texttt{asyncapi\_metadata} collection as a nested array, an index is created on the full path of each indexed field, for example \texttt{Service.Broker.protocol}, \texttt{Service.Channel.name} and \texttt{Service.Channel.Message.contentType}. Since these paths traverse nested arrays, MongoDB builds them as multikey indexes.
+The \texttt{QueryEngine.initializeIndexes} method iterates over all AAQL table definitions and, for each field listed in the index specification of the table schema, calls \texttt{createIndex} on the corresponding nested path. For the twelve AAQL tables this produces 39 indexes on the \texttt{asyncapi\_metadata} collection, occupying approximately 10\,MB on disk. Table~\ref{tab:index-list} summarises the indexed fields of each table.
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|p{7.6cm}|c|}
+\hline
+\textbf{Table} & \textbf{Indexed fields} & \textbf{Indexes} \\
+\hline
+\texttt{Service} & \texttt{id}, \texttt{title}, \texttt{version}, \texttt{asyncapiVersion} & 4 \\
+\hline
+\texttt{Broker} & \texttt{serviceId}, \texttt{protocol}, \texttt{host}, \texttt{name} & 4 \\
+\hline
+\texttt{Channel} & \texttt{serviceId}, \texttt{name}, \texttt{tags} & 3 \\
+\hline
+\texttt{Message} & \texttt{serviceId}, \texttt{channelName}, \texttt{operation}, \texttt{name}, \texttt{contentType} & 5 \\
+\hline
+\texttt{MessageContent} & \texttt{serviceId}, \texttt{channelName}, \texttt{contentType} & 3 \\
+\hline
+\texttt{SchemaDefinition} & \texttt{serviceId}, \texttt{schemaName}, \texttt{schemaRef}, \texttt{type} & 4 \\
+\hline
+\texttt{SchemaProperty} & \texttt{serviceId}, \texttt{schemaName}, \texttt{propertyName} & 3 \\
+\hline
+\texttt{SchemaItem} & \texttt{serviceId}, \texttt{schemaName} & 2 \\
+\hline
+\texttt{Parameter} & \texttt{serviceId}, \texttt{channelName}, \texttt{parameterName} & 3 \\
+\hline
+\texttt{Tag} & \texttt{serviceId}, \texttt{name} & 2 \\
+\hline
+\texttt{Security} & \texttt{serviceId}, \texttt{name}, \texttt{type} & 3 \\
+\hline
+\texttt{SecurityScope} & \texttt{serviceId}, \texttt{securitySchemeName}, \texttt{name} & 3 \\
+\hline
+\multicolumn{2}{|r|}{\textbf{Total}} & \textbf{39} \\
+\hline
+\end{tabular}
+\caption{The 39 single-field (multikey) indexes of the \texttt{asyncapi\_metadata} collection, grouped by the AAQL table whose fields they index.}
+\label{tab:index-list}
+\end{table}
+The effect of the indexes was verified with MongoDB's \texttt{explain} facility: without them the early match performs a collection scan (\texttt{COLLSCAN}), whereas with them it is served by an index scan (\texttt{IXSCAN}). For a selective \texttt{WHERE} condition on a joined field this yields a substantial speedup; for example, the early match on \texttt{Service.Broker.protocol} reduces the execution time of the \emph{All MQTT services} query from 253\,ms to 40\,ms (a 6.3$\times$ speedup), and a conjunctive protocol/host filter from 82\,ms to 20\,ms (4.1$\times$). Indexes have no measurable effect on \texttt{LIKE}/regular-expression conditions, on \texttt{ORDER BY} queries, or on non-selective queries whose cost is dominated by the size of the intermediate result set (see Section~\ref{sec:performance}).
+
+\subsection{Index selection strategy}
+\label{sec:index-selection}
+The paragraphs above describe \emph{how} the indexes are created and Table~\ref{tab:index-list} lists \emph{which} fields they cover; this section explains \emph{why} those particular fields are indexed and others are not.
+The cost that the indexes are meant to remove is the collection scan performed by the early \texttt{\$match} of Step~3. This stage is special: it is the only stage of the pipeline that runs on the original, non-unwound documents, and it is therefore the only stage whose filter conditions MongoDB can evaluate using a collection-level index. Every later \texttt{\$match} runs \emph{after} the \texttt{\$unwind} and \texttt{\$replaceRoot} stages, on intermediate documents whose fields have been flattened and renamed; these intermediate documents are produced during the execution of the pipeline and no longer correspond to anything an index was built on, so a collection index is of no use to them. Without an index, the early \texttt{\$match} scans every stored metadata document on each query before the expensive \texttt{\$unwind} stages even begin; this scan is the bottleneck for selective queries.
+It follows that an index can only ever help the conditions that appear in the early \texttt{\$match}, that is, equality conditions on fields of the stored metadata documents. Guided by this observation, each AAQL table definition marks a small set of fields as indexed, and the system builds one single-field index on the nested path of each. The marked fields are the \emph{identifying} and \emph{categorical} fields of each table: foreign keys such as \texttt{serviceId} and \texttt{channelName}, names such as \texttt{name}, \texttt{schemaName} and \texttt{propertyName}, and the values most often used as filters, such as \texttt{protocol}, \texttt{type}, \texttt{contentType} and \texttt{operation}. They are the fields on which a user is likely to write a selective equality condition.
+The remaining fields are deliberately left unindexed. Descriptive and free-text fields (\texttt{description}, the external-documentation fields, URLs) are rarely the subject of an equality filter, and when they are queried it is usually with \texttt{LIKE}, which becomes a regular expression that a standard index cannot serve. Numeric and structural constraints (\texttt{minimum}, \texttt{maxLength}, \texttt{pattern}) and the boolean flags are of low selectivity and seldom used to narrow a search. Indexing them would enlarge the index set and slow down every insertion without speeding up any realistic query.
+The indexes are single-field rather than compound because AAQL queries are ad hoc: the combination of fields that appears in a \texttt{WHERE} clause is not known in advance, so there is no fixed multi-field access pattern that a compound index could target. A single-field index on each candidate path lets the query planner pick the most selective one for a given query and combine it with the remaining conditions. A compound index would also meet a technical limit, since the indexed paths traverse nested arrays and MongoDB does not allow a compound index to contain more than one array-valued (multikey) field.
+The resulting footprint is modest: the 39 single-field indexes occupy about 10\,MB, against the 188\,MB of the collection itself, and the write cost they add is paid only when a description is inserted --- a rare event compared with the number of queries served. The strategy thus matches the read-heavy nature of the workload: index the small set of fields that selective queries actually filter on, and leave everything else unindexed.
+
+
+% ════════════════════════════════════════════════════════════════════════════
+% CHAPTER 6 — Results and Comparisons
+% ════════════════════════════════════════════════════════════════════════════
+\chapter{Results and Comparisons}
+\label{chap:results}
+We describe the elements of a query that influence the time needed for its execution in our system, providing example queries to demonstrate these differences. In addition, we compare the execution time of queries with and without indexes, and we evaluate the impact of a two-phase query optimization strategy.
+
+\section{Performance analysis}
+\label{sec:performance}
+The benchmark dataset was assembled from the SwaggerHub public API catalogue, which at the time of evaluation contained 1{,}030 publicly available AsyncAPI descriptions (filtered by specification type AsyncAPI~2.6 and AsyncAPI~3.0). Of these, approximately 50 documents followed the AsyncAPI~3.0 structure, while the remainder used the 2.x format. Starting from this collection, a dedicated generator application was developed to produce a larger dataset of 20{,}332 AsyncAPI documents. The purpose of this expansion was to simulate a realistic deployment scenario and to evaluate the performance and query execution times of the system under a load that reflects a production-scale catalogue of event-driven API descriptions.
+
+The queries are executed on these 20{,}332 AsyncAPI descriptions. MongoDB stores them in a single collection occupying 188\,MB on disk (approximately 1.9\,GB of logical data, compressed at a ratio of roughly 10:1 by the WiredTiger storage engine). The 39 nested-path indexes on the metadata collection occupy approximately 10\,MB.
+
+The execution time is measured from the moment the system receives an HTTP request containing an AAQL query until the moment it finishes sending the results to the client. It therefore includes both the translation time from AAQL to a MongoDB aggregation pipeline and the time for executing that pipeline. The translation time is negligible (less than 2\,ms) except when the reasoner is invoked for \texttt{x-kindOf} queries, as discussed in Section~\ref{sec:results-semantic}. The complete set of benchmark results is given in Appendix~\ref{app:results}. The following factors affect the speed of a query:
+\begin{itemize}
+  \item Existence of an index on the queried fields
+  \item Number of documents passing through the pipeline
+  \item Sorting of results
+  \item Querying the fields \texttt{x-refersTo}, \texttt{x-kindOf} or \texttt{x-operationType}
+\end{itemize}
+
+\subsection{Existence of index}
+Queries with a selective \texttt{WHERE} condition on a joined field are faster when an index exists on the corresponding nested path, because the early match of Step~3 can then be served by an index scan (\texttt{IXSCAN}) rather than a collection scan, discarding non-matching documents before the \texttt{\$unwind} operations. The queries below were executed before and after building the nested-path indexes:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{7.6cm}|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No index} & \textbf{With index} & \textbf{Speedup} \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+JOIN Broker b ON s
+WHERE b.protocol = "mqtt"
+\end{verbatim} & 253\,ms & 40\,ms & 6.3$\times$ \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+JOIN Broker b ON s
+WHERE b.protocol = "amqp"
+\end{verbatim} & 124\,ms & 69\,ms & 1.8$\times$ \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+JOIN Channel c ON s
+WHERE c.name = "iot/updated"
+\end{verbatim} & 124\,ms & 54\,ms & 2.3$\times$ \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+JOIN Broker b ON s
+WHERE b.protocol = "mqtt"
+AND b.host = "broker.example.com"
+\end{verbatim} & 82\,ms & 20\,ms & 4.1$\times$ \\
+\hline
+\end{tabular}
+\caption{Effect of indexes on selective filters over joined fields.}
+\label{tab:results-index1}
+\end{table}
+
+By contrast, indexes provide no benefit when the condition cannot use an index or when the query is not selective:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{7.6cm}|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No index} & \textbf{With index} & \textbf{Speedup} \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+WHERE s.title LIKE "%API%"
+\end{verbatim} & 732\,ms & 678\,ms & 1.1$\times$ \\
+\hline
+\begin{verbatim}
+SELECT s.title, c.name, m.name
+FROM Service s
+JOIN Channel c ON s
+JOIN Message m ON c
+\end{verbatim} & 1{,}356\,ms & 1{,}783\,ms & 0.8$\times$ \\
+\hline
+\end{tabular}
+\caption{Queries where indexes provide no benefit.}
+\label{tab:results-index2}
+\end{table}
+
+Indexes therefore provide a speedup of roughly 1.8--6.3$\times$ for selective equality conditions on joined fields. They provide no measurable benefit for \texttt{LIKE}/regular-expression conditions, for \texttt{ORDER BY} queries, or for non-selective queries whose execution time is dominated by the number of documents passing through the pipeline.
+
+\subsection{Number of documents passing through the pipeline}
+The more documents that pass through the aggregation pipeline, the slower a query will be.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{8.5cm}|r|r|}
+\hline
+\textbf{Query} & \textbf{Time} & \textbf{Results} \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+JOIN Broker b ON s
+WHERE b.protocol = "mqtt"
+\end{verbatim} & 154\,ms & 2{,}888 \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+JOIN Broker b ON s
+WHERE b.protocol = "amqp"
+\end{verbatim} & 84\,ms & 2{,}797 \\
+\hline
+\end{tabular}
+\caption{Effect of result count on query execution time.}
+\label{tab:results-pipeline1}
+\end{table}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{8.5cm}|r|r|}
+\hline
+\textbf{Query} & \textbf{Time} & \textbf{Results} \\
+\hline
+\begin{verbatim}
+SELECT s.title, c.name, m.name
+FROM Service s JOIN Channel c ON s
+JOIN Message m ON c
+\end{verbatim} & 2{,}768\,ms & 144{,}300 \\
+\hline
+\begin{verbatim}
+SELECT s.title, m.name, mc.contentType
+FROM Service s JOIN Channel c ON s
+JOIN Message m ON c
+JOIN MessageContent mc ON m
+\end{verbatim} & 2{,}695\,ms & 144{,}300 \\
+\hline
+\begin{verbatim}
+SELECT s.title
+FROM Service s JOIN Channel c ON s
+JOIN Message m ON c
+JOIN MessageContent mc ON m
+JOIN SchemaDefinition sc ON s
+WHERE sc.type = "object"
+\end{verbatim} & 5{,}059\,ms & 465{,}438 \\
+\hline
+\end{tabular}
+\caption{Effect of JOIN depth on query execution time.}
+\label{tab:results-pipeline2}
+\end{table}
+
+\subsection{Sorting}
+When an AAQL query includes an \texttt{ORDER BY} clause, MongoDB must sort all documents in the result after all pipeline stages have been applied. This sort operates on renamed fields that appear only after the \texttt{\$replaceRoot} stage, so collection-level indexes cannot accelerate it:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{8.5cm}|r|r|}
+\hline
+\textbf{Query} & \textbf{Time} & \textbf{Results} \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+\end{verbatim} & 1{,}666\,ms & 20{,}332 \\
+\hline
+\begin{verbatim}
+SELECT s.title FROM Service s
+ORDER BY s.title ASC
+\end{verbatim} & 43{,}861\,ms & 20{,}332 \\
+\hline
+\end{tabular}
+\caption{Effect of ORDER BY on query execution time.}
+\label{tab:results-sort1}
+\end{table}
+
+Adding \texttt{ORDER BY} increases execution time by a factor of approximately 26 for this query. This is a known limitation of the single-collection pipeline design.
+
+\subsection{Querying \texttt{x-refersTo}, \texttt{x-kindOf} and \texttt{x-operationType}}
+\label{sec:results-semantic}
+% FIX 4b: removed "OWL" from "OWL reasoner"
+Querying the \texttt{x-kindOf} and \texttt{x-operationType} fields causes an additional delay because the system must invoke the reasoner before constructing the MongoDB query, whereas \texttt{x-refersTo} is matched directly:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{8.5cm}|r|r|}
+\hline
+\textbf{Query} & \textbf{Time} & \textbf{Results} \\
+\hline
+\begin{verbatim}
+SELECT sc.schemaName
+FROM SchemaDefinition sc
+WHERE sc.x-refersTo =
+  "https://schema.org/Person"
+\end{verbatim} & 701\,ms & 2{,}148 \\
+\hline
+\begin{verbatim}
+SELECT sc.schemaName
+FROM SchemaDefinition sc
+WHERE sc.x-kindOf =
+  "https://schema.org/Product"
+\end{verbatim} & 618\,ms & 0 \\
+\hline
+\end{tabular}
+\caption{Execution time of semantic annotation queries.}
+\label{tab:results-semantic}
+\end{table}
+
+The first query performs an exact match on \texttt{x-refersTo} and returns the 2{,}148 schemas annotated to \textit{Person}; no reasoning is involved, so its cost is that of an ordinary selective query over the schema table. The second query, on \texttt{x-kindOf}, first invokes the reasoner to expand \textit{Product} into the set of its subclasses and then matches against that set. It returns no results because no schema in the dataset is annotated as a kind of \textit{Product} or any of its subclasses; its execution time is therefore dominated by the reasoner's expansion of the concept hierarchy rather than by the aggregation pipeline.
+
+\subsection{Special cases}
+Queries using \texttt{LIKE} are translated into \texttt{\$regex} expressions, which cannot use standard indexes. A \texttt{contentType} condition triggers wildcard expansion into an \texttt{\$in} set; this can still be served by the multikey index on the content-type path when the query is selective, but provides little advantage for non-selective single-table scans. Two queries in the benchmark failed with an out-of-memory error from MongoDB because they produce very large intermediate result sets (\texttt{SchemaProperty.required} and \texttt{BETWEEN} on \texttt{SchemaProperty.minLength}); adding a \texttt{LIMIT} clause resolves the issue.
+
+\section{Single-phase and two-phase query evaluation}
+\label{sec:twophase}
+In the default single-phase strategy, an AAQL query is translated into a single MongoDB aggregation pipeline that is executed in one pass over the \texttt{asyncapi\_metadata} collection, as described in Section~\ref{sec:translation-algorithm}. The pipeline begins with the early match stage of Step~3, which uses collection-level indexes to discard the documents that cannot satisfy the \texttt{WHERE} conditions, and then proceeds through the \texttt{\$unwind}, \texttt{\$match}, \texttt{\$sort} and \texttt{\$project} stages. All filtering, joining and projection are therefore performed within the same pipeline, and MongoDB streams each surviving document through every stage exactly once. This is the strategy used for all the measurements reported in Section~\ref{sec:performance}.
+
+As an alternative optimization strategy, a two-phase approach was implemented and evaluated. In the first phase, the system executes a lightweight query that retrieves only the identifiers (\texttt{\_id}) of the documents satisfying the \texttt{WHERE} conditions. In the second phase, the full aggregation pipeline is executed only on the documents matching those identifiers. The aim is to restrict the expensive \texttt{\$unwind} and \texttt{\$sort} stages of the second phase to the small subset of documents that can produce results.
+Both strategies were evaluated on the same twelve representative queries, as shown in Table~\ref{tab:twophase-results}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Query} & \textbf{Single (ms)} & \textbf{Two-phase (ms)} & \textbf{Change} \\
+\hline
+AMQP protocol         & 126 & 157 & $-20\%$ \\
+\hline
+Specific channel name & 174 & 153 & $+14\%$ \\
+\hline
+AND conditions        &  67 &  85 & $-21\%$ \\
+\hline
+x-refersTo Person     & 1021 & 1075 & $-5\%$ \\
+\hline
+Array type schemas    & 1066 & 1164 & $-8\%$ \\
+\hline
+All MQTT services     &  153 &  154 & $-1\%$ \\
+\hline
+Object type schemas   & 1227 & 1441 & $-15\%$ \\
+\hline
+LIKE operator         & 1088 & 1097 & $-1\%$ \\
+\hline
+3-table JOIN (filter) &   36 &   77 & $-53\%$ \\
+\hline
+3-table JOIN (none)   & 2204 & 2327 & $-5\%$ \\
+\hline
+Combined complex      & 5969 & 6162 & $-3\%$ \\
+\hline
+OR conditions         & 1573 & 1547 & $+2\%$ \\
+\hline
+\end{tabular}
+\caption{Single-phase vs two-phase query execution times. All times are averages of three runs with indexes enabled.}
+\label{tab:twophase-results}
+\end{table}
+
+The results show that the two-phase approach provides no consistent benefit at the current dataset scale (20{,}332 documents). In 10 of 12 queries the two-phase approach is slower, because the overhead of the additional first-phase query and the subsequent \texttt{\$in} filter on document IDs outweighs the savings from reducing the second-phase input size. Only two queries benefit from the two-phase approach, and the speedup is modest ($+14\%$ and $+2\%$). The two-phase strategy may become advantageous at significantly larger dataset sizes.
+
+\section{Performance comparisons}
+Table~\ref{tab:comparison-oaql2} compares representative AAQL and OAQL2 query execution times. Since the two systems operate on different document collections (AsyncAPI vs.\ OpenAPI) and different datasets, a direct comparison is not meaningful. Instead, we compare query categories and the general behaviour of the two systems under similar conditions.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|}
+\hline
+\textbf{Query category} & \textbf{AAQL (ms)} & \textbf{OAQL2 (ms)} \\
+\hline
+Simple field query (rare value)   & 84--166       & 70--129 \\
+\hline
+Simple field query (common value) & 154--1{,}666  & 275 \\
+\hline
+Multi-table JOIN (3 tables)       & 2{,}768       & 129--174 \\
+\hline
+Semantic annotation (\texttt{x-refersTo}) & 701   & 186 \\
+\hline
+ORDER BY (no index benefit)       & 43{,}861      & 21{,}000 \\
+\hline
+\end{tabular}
+\caption{Comparison of AAQL and OAQL2 query execution times. OAQL2 times are taken from~\cite{apostolakis2022}. The two systems use different datasets (20{,}332 AsyncAPI vs.\ 1{,}000 OpenAPI descriptions).}
+\label{tab:comparison-oaql2}
+\end{table}
+
+AAQL and OAQL2 exhibit similar performance characteristics. Simple queries on rare values complete in under 200\,ms in both systems. ORDER BY queries are slow in both systems for the same reason: in-memory sorting after pipeline field renaming. The AAQL multi-join times are higher than those of OAQL2, which is expected given that the AAQL dataset is 20 times larger.
+
+\section{Discussion}
+Taken together, the measurements identify the size of the intermediate result set as the single factor that governs the cost of an AAQL query. A query is fast when its early match is selective and can be served by an index, because the expensive \texttt{\$unwind} stages then operate on a small fraction of the collection; the queries on the MQTT and AMQP protocols, which return a few thousand of the 20{,}332 services, complete in well under 200\,ms for this reason. Conversely, a query is slow when it forces a large number of documents through the pipeline, either because it is not selective or because it joins several one-to-many tables and so multiplies the number of intermediate documents. The five-table join that produces 465{,}438 intermediate rows is the clearest example of this effect.
+
+Three practical observations follow from these results. First, indexing the nested metadata paths is worthwhile only for selective equality conditions on joined fields, where the early match can discard most documents before the first \texttt{\$unwind}; it brings no benefit to \texttt{LIKE} conditions or to non-selective queries whose cost is dominated by the result-set size. Second, the dominant cost of an \texttt{ORDER BY} query is the in-memory sort that MongoDB performs after the field-renaming stages, which cannot use a collection-level index; this is an inherent consequence of the single-collection design and is the main candidate for future optimisation. Third, the two-phase evaluation strategy does not pay off at the current dataset scale.
+
+Finally, the comparison with OAQL2 confirms that the design transfers well from the RESTful to the event-driven domain. The two systems exhibit the same performance profile --- fast selective queries, expensive sorts and multi-table joins whose cost grows with the intermediate result size --- which indicates that the behaviour observed here is a property of the shared single-collection, aggregation-pipeline approach rather than of the particular domain or dataset.
+
+% ════════════════════════════════════════════════════════════════════════════
+% CHAPTER 7 — Conclusions and Future Work
+% ════════════════════════════════════════════════════════════════════════════
+\chapter{Conclusions and Future Work}
+\label{chap:conclusions}
+
+\section{Conclusions}
+This thesis presented AAQL (AsyncAPI Query Language), a SQL-like query language for searching in AsyncAPI documents, together with a web service that stores AsyncAPI metadata in MongoDB and executes AAQL queries against it.
+The main contributions of this work are:
+\begin{itemize}
+  \item The definition of twelve virtual tables that map the structure of an AsyncAPI document to a queryable relational model, extending the approach of OAQL2~\cite{apostolakis2022} to the event-driven domain.
+  \item The design of AAQL, a query language covering all major AsyncAPI fields with full SQL-like syntax including \texttt{JOIN}, \texttt{GROUP BY}, \texttt{HAVING}, \texttt{ORDER BY} and semantic annotation operators.
+  \item A four-step query translation algorithm that converts an AAQL AST to a MongoDB aggregation pipeline, with an early match optimization that leverages collection-level indexes to reduce intermediate result sizes.
+  \item Support for both AsyncAPI 2.x and 3.0 document formats through version-aware extraction, including a dedicated \texttt{extractChannelsV3} path for the 3.0 operations structure.
+  \item A benchmark evaluation on 20{,}332 AsyncAPI descriptions showing that simple queries complete in under 200\,ms, complex multi-table queries in 2--5 seconds, and that indexing the nested metadata paths lets the early match use an index scan (\texttt{IXSCAN}), giving up to a 6.3$\times$ speedup for selective filters on joined fields.
+\end{itemize}
+The performance results are comparable to those reported for OAQL2 on OpenAPI documents, confirming that the single-collection MongoDB design and the aggregation-pipeline translation approach transfer well to the event-driven domain.
+
+\section{Future work}
+Several directions remain open for future investigation:
+\begin{itemize}
+  \item \textbf{Sorting performance.} The most significant performance bottleneck is in-memory sorting after pipeline field renaming. A possible mitigation is to store a pre-projected copy of each document with the flattened field names used by AAQL, so that collection-level indexes can be used for sorting. Another direction worth investigating is performing the ordering step in the service's own code, before the query is handed off to MongoDB, which could further reduce the execution time of \texttt{ORDER BY} queries.
+  \item \textbf{Two-phase optimization at scale.} The two-phase query evaluation approach showed no benefit at 20{,}332 documents. Evaluation at a larger scale (hundreds of thousands of documents) may reveal a threshold at which the first-phase ID lookup outweighs its overhead.
+  \item \textbf{Out-of-memory resilience.} Two benchmark queries failed with MongoDB out-of-memory errors when producing very large intermediate result sets. Adding automatic \texttt{allowDiskUse} for pipelines that exceed the memory threshold would improve reliability for these cases.
+  \item \textbf{AsyncAPI 3.0 full coverage.} While the extractor supports the 3.0 structure for channels and operations, some 3.0-specific fields (such as the renamed server \texttt{host} field and the new \texttt{replies} construct for request-reply channels) could be exposed as additional AAQL table fields.
+  \item \textbf{Expanded ontology support.} The semantic reasoner currently supports Schema.org. Adding support for domain-specific ontologies (e.g.\ IoT vocabularies or financial data standards) would allow more targeted semantic queries over AsyncAPI descriptions in specialized domains.
+  \item \textbf{Broader reasoning scope.} Reasoning is currently triggered only by the \texttt{x-kindOf} property; a condition on \texttt{x-refersTo} or \texttt{x-operationType} is matched exactly against the queried URI, even in cases where a subclass relationship in the semantic model would justify a broader match. Extending the reasoner so that it can expand \emph{any} query condition that references a concept URI, rather than only \texttt{x-kindOf}, would let a search for a general concept also surface elements annotated with a more specific one, wherever that annotation appears in a query, broadening semantic search beyond the single property that currently supports it.
+  \item \textbf{Registry integration.} Integrating the system with a public AsyncAPI registry such as a future AsyncAPI Hub would allow it to operate on a continuously updated dataset of real-world descriptions.
+\end{itemize}
+
+% ════════════════════════════════════════════════════════════════════════════
+% APPENDICES
+% ════════════════════════════════════════════════════════════════════════════
+\appendix
+
+\chapter{Format of metadata object}
+\label{app:metadata}
+Below we show the format of a metadata object with all of its fields. Each scalar field is shown with a \texttt{<value>} placeholder. Nested tables are shown as arrays of objects; the contents of a table that is shown in full elsewhere are abbreviated to \texttt{[ ... ]}, and the three dots after an object indicate that the array may contain further objects of the same form. Fields whose value is absent in the original AsyncAPI document are stored as \texttt{null}, and custom extension properties (keys starting with \texttt{x-}) are copied verbatim, denoted here by \texttt{"x-...": <value>}.
+
+\begin{verbatim}
+{
+  "Service": [
+    {
+      "asyncapiVersion": <value>,
+      "contactEmail": <value>,
+      "contactName": <value>,
+      "contactUrl": <value>,
+      "createdAt": <value>,
+      "defaultContentType": <value>,
+      "description": <value>,
+      "extDocsDescription": <value>,
+      "extDocsUrl": <value>,
+      "id": <value>,
+      "licenseName": <value>,
+      "licenseUrl": <value>,
+      "termsOfService": <value>,
+      "title": <value>,
+      "updatedAt": <value>,
+      "version": <value>,
+      "x-...": <value>,
+      "Broker": [
+        {
+          "description": <value>,
+          "host": <value>,
+          "name": <value>,
+          "port": <value>,
+          "protocol": <value>,
+          "protocolVersion": <value>,
+          "securitySchemes": <value>,
+          "serviceId": <value>,
+          "url": <value>,
+          "variables": <value>,
+          "x-...": <value>
+        }, ...
+      ],
+      "Channel": [
+        {
+          "description": <value>,
+          "extDocsDescription": <value>,
+          "extDocsUrl": <value>,
+          "hasPub": <value>,
+          "hasSub": <value>,
+          "name": <value>,
+          "parameters": <value>,
+          "serviceId": <value>,
+          "tags": <value>,
+          "x-...": <value>,
+          "Message": [
+            {
+              "bindingProtocols": <value>,
+              "channelName": <value>,
+              "contentType": <value>,
+              "description": <value>,
+              "examples": <value>,
+              "messageId": <value>,
+              "method": <value>,
+              "name": <value>,
+              "operation": <value>,
+              "schemaRef": <value>,
+              "serviceId": <value>,
+              "tags": <value>,
+              "x-...": <value>,
+              "MessageContent": [
+                {
+                  "channelName": <value>,
+                  "contentEncoding": <value>,
+                  "contentMediaType": <value>,
+                  "contentSchema": <value>,
+                  "contentType": <value>,
+                  "headers": <value>,
+                  "messageName": <value>,
+                  "operation": <value>,
+                  "serviceId": <value>,
+                  "SchemaDefinition": [ ... ]
+                }, ...
+              ],
+              "SchemaDefinition": [ ... ]
+            }, ...
+          ],
+          "Parameter": [
+            {
+              "channelName": <value>,
+              "description": <value>,
+              "enum": <value>,
+              "format": <value>,
+              "parameterName": <value>,
+              "pattern": <value>,
+              "schemaRef": <value>,
+              "serviceId": <value>,
+              "type": <value>
+            }, ...
+          ]
+        }, ...
+      ],
+      "SchemaDefinition": [
+        {
+          "const": <value>,
+          "contentEncoding": <value>,
+          "contentMediaType": <value>,
+          "contentType": <value>,
+          "default": <value>,
+          "deprecated": <value>,
+          "description": <value>,
+          "enum": <value>,
+          "format": <value>,
+          "maximum": <value>,
+          "maxLength": <value>,
+          "minimum": <value>,
+          "minLength": <value>,
+          "pattern": <value>,
+          "readOnly": <value>,
+          "required": <value>,
+          "schemaName": <value>,
+          "schemaRef": <value>,
+          "serviceId": <value>,
+          "title": <value>,
+          "type": <value>,
+          "writeOnly": <value>,
+          "x-kindOf": <value>,
+          "x-mapsTo": <value>,
+          "x-refersTo": <value>,
+          "SchemaProperty": [ ... ],
+          "SchemaItem": [ ... ]
+        }, ...
+      ],
+      "Tag": [
+        {
+          "description": <value>,
+          "extDocsDescription": <value>,
+          "extDocsUrl": <value>,
+          "name": <value>,
+          "serviceId": <value>,
+          "x-onResource": <value>
+        }, ...
+      ],
+      "Security": [
+        {
+          "description": <value>,
+          "name": <value>,
+          "serviceId": <value>,
+          "type": <value>,
+          "SecurityScope": [
+            {
+              "description": <value>,
+              "name": <value>,
+              "securitySchemeName": <value>,
+              "serviceId": <value>
+            }, ...
+          ]
+        }, ...
+      ]
+    }, ...
+  ]
+}
+\end{verbatim}
+
+\chapter{Results}
+\label{app:results}
+This appendix presents the complete benchmark results for AAQL queries executed on a collection of 20{,}332 AsyncAPI documents stored in a single MongoDB collection. All measurements were taken on the same machine. Results labelled \emph{No Index} were obtained with only the default \texttt{\_id} index present; results labelled \emph{With Index} used the 39 single-field (multikey) indexes on the nested paths of the \texttt{asyncapi\_metadata} collection. Both the no-index and with-index times are averages of three runs.
+
+\section*{B.1\quad Common Value Queries}
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No Index (ms)} & \textbf{With Index (ms)} & \textbf{Speedup} & \textbf{Results} \\
+\hline
+All MQTT services          & 253 & 40  & 6.3$\times$ & 2{,}888 \\
+\hline
+JSON content type messages & 1{,}406 & 737 & 1.9$\times$ & 18{,}592 \\
+\hline
+Publish operations         & 1{,}674 & 1{,}153 & 1.5$\times$ & 63{,}652 \\
+\hline
+Object type schemas        & 1{,}343 & 1{,}082 & 1.2$\times$ & 65{,}144 \\
+\hline
+Services with channels     & 1{,}440 & 1{,}136 & 1.3$\times$ & 106{,}076 \\
+\hline
+\end{tabular}
+\caption{Common value query benchmark results.}
+\label{tab:bench-common}
+\end{table}
+
+\section*{B.2\quad Rare Value Queries}
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No Index (ms)} & \textbf{With Index (ms)} & \textbf{Speedup} & \textbf{Results} \\
+\hline
+AMQP protocol          & 124 & 69 & 1.8$\times$ & 2{,}797 \\
+\hline
+Protobuf content type  & 1{,}221 & 1{,}272 & 1.0$\times$ & 18{,}004 \\
+\hline
+Array type schemas     & 671 & 749 & 0.9$\times$ & 21{,}804 \\
+\hline
+Required properties    & \multicolumn{4}{c|}{out of memory} \\
+\hline
+Specific channel name  & 124 & 54 & 2.3$\times$ & 1{,}016 \\
+\hline
+\end{tabular}
+\caption{Rare value query benchmark results.}
+\label{tab:bench-rare}
+\end{table}
+
+\section*{B.3\quad Multi-table JOIN Queries}
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{|p{5.5cm}|r|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No Index (ms)} & \textbf{With Index (ms)} & \textbf{Speedup} & \textbf{Results} \\
+\hline
+3-table JOIN (S$\to$C$\to$M)             & 1{,}356 & 1{,}783 & 0.8$\times$ & 144{,}300 \\
+\hline
+4-table JOIN (S$\to$C$\to$M$\to$MC)      & 1{,}753 & 1{,}482 & 1.2$\times$ & 144{,}300 \\
+\hline
+5-table complex JOIN                      & 3{,}178 & 3{,}643 & 0.9$\times$ & 465{,}438 \\
+\hline
+Schema with properties (S$\to$SD$\to$SP) & 3{,}006 & 3{,}216 & 0.9$\times$ & 434{,}546 \\
+\hline
+Multiple channel joins                    & 2{,}000 & 1{,}896 & 1.1$\times$ & 220{,}650 \\
+\hline
+\end{tabular}
+\caption{Multi-table JOIN query benchmark results.}
+\label{tab:bench-join}
+\end{table}
+
+\section*{B.4\quad Semantic Annotation Queries}
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No Index (ms)} & \textbf{With Index (ms)} & \textbf{Speedup} & \textbf{Results} \\
+\hline
+\texttt{x-refersTo} = Person & 863 & 826 & 1.0$\times$ & 2{,}148 \\
+\hline
+\texttt{x-kindOf} = Product  & 646 & 626 & 1.0$\times$ & 0 \\
+\hline
+Semantic with JOIN           & 781 & 737 & 1.1$\times$ & 1{,}730 \\
+\hline
+\end{tabular}
+\caption{Semantic annotation query benchmark results.}
+\label{tab:bench-semantic}
+\end{table}
+
+\section*{B.5\quad ORDER BY Queries}
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No Index (ms)} & \textbf{With Index (ms)} & \textbf{Speedup} & \textbf{Results} \\
+\hline
+ORDER BY title ASC           & 43{,}861 & 43{,}053 & 1.0$\times$ & 20{,}332 \\
+\hline
+ORDER BY with WHERE filter   & 31{,}458 & 29{,}451 & 1.1$\times$ & 63{,}652 \\
+\hline
+ORDER BY with 3-table JOIN   & 339{,}375 & 310{,}645 & 1.1$\times$ & 144{,}300 \\
+\hline
+\end{tabular}
+\caption{ORDER BY query benchmark results.}
+\label{tab:bench-orderby}
+\end{table}
+
+\section*{B.6\quad Complex Condition Queries}
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No Index (ms)} & \textbf{With Index (ms)} & \textbf{Speedup} & \textbf{Results} \\
+\hline
+AND conditions    &   82 &   20 & 4.1$\times$ & 710 \\
+\hline
+OR conditions     & 1{,}178 & 1{,}222 & 1.0$\times$ & 18{,}592 \\
+\hline
+LIKE operator     & 732  & 678  & 1.1$\times$ & 20{,}270 \\
+\hline
+BETWEEN operator  & \multicolumn{4}{c|}{out of memory} \\
+\hline
+Combined complex  & 3{,}400 & 3{,}028 & 1.1$\times$ & 15{,}052 \\
+\hline
+\end{tabular}
+\caption{Complex condition query benchmark results.}
+\label{tab:bench-complex}
+\end{table}
+
+\section*{B.7\quad Special Case Queries}
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Query} & \textbf{No Index (ms)} & \textbf{With Index (ms)} & \textbf{Speedup} & \textbf{Results} \\
+\hline
+Content type wildcard    & 877 & 903 & 1.0$\times$ & 0 \\
+\hline
+Pre-match optimization   & 667 & 676 & 1.0$\times$ & 0 \\
+\hline
+\end{tabular}
+\caption{Special case query benchmark results.}
+\label{tab:bench-special}
+\end{table}
+
+\chapter{Translated AAQL queries}
+\label{app:queries}
+This appendix shows how some representative AAQL queries are translated into MongoDB aggregation pipelines by the \texttt{QueryTranslator}. The pipelines below are the exact output produced by the translator. Every pipeline ends with the same three \emph{result-shaping} stages, which remove fields whose value is \texttt{null}, discard any document that becomes empty as a result, and drop the internal \texttt{\_id} field. These three stages are shown in full in the first example and abbreviated as \texttt{... result-shaping stages ...} thereafter.
+
+\section*{C.1\quad Projection over a single table}
+The query
+\begin{verbatim}
+SELECT title, version FROM Service
+\end{verbatim}
+is translated into:
+\begin{verbatim}
+[
+  { "$project": { "service": "$Service" } },
+  { "$unwind": "$service" },
+  { "$replaceRoot": { "newRoot": "$service" } },
+  { "$project": { "_id": 0, "title": 1, "version": 1 } },
+  { "$replaceRoot": { "newRoot": { "$arrayToObject": {
+      "$filter": {
+        "input": { "$objectToArray": "$$ROOT" },
+        "as": "field",
+        "cond": { "$ne": [ "$$field.v", null ] }
+      }
+    } } } },
+  { "$match": { "$expr": {
+      "$gt": [ { "$size": { "$objectToArray": "$$ROOT" } }, 0 ]
+    } } },
+  { "$project": { "_id": 0 } }
+]
+\end{verbatim}
+
+\section*{C.2\quad Join with a filter}
+The query
+\begin{verbatim}
+SELECT s.title, b.url
+FROM Service s JOIN Broker b ON s
+WHERE b.protocol = 'mqtt'
+\end{verbatim}
+% FIX 5: field aliases use @ (dots not allowed in MongoDB field names)
+is translated into:
+\begin{verbatim}
+[
+  { "$match": { "Service.Broker.protocol": "mqtt" } },
+  { "$project": { "s": "$Service" } },
+  { "$unwind": "$s" },
+  { "$addFields": { "b": "$s.Broker" } },
+  { "$unwind": { "path": "$b",
+                 "preserveNullAndEmptyArrays": true } },
+  { "$match": { "b.protocol": "mqtt" } },
+  { "$project": { "_id": 0,
+                  "s@title": "$s.title",
+                  "b@url":   "$b.url" } },
+  ... result-shaping stages ...
+]
+\end{verbatim}
+The leading \texttt{\$match} is the early-match stage of Step~3. In the projection, a field alias that contains a dot is stored with the dot replaced by an \texttt{@} character, because MongoDB does not allow dots in field names; the engine restores the dots when it formats the results.
+
+\section*{C.3\quad Grouping with aggregation}
+The query
+\begin{verbatim}
+SELECT b.protocol, COUNT(*) AS channelCount
+FROM Service s JOIN Broker b ON s JOIN Channel c ON s
+GROUP BY b.protocol
+HAVING COUNT(*) > 2
+ORDER BY channelCount DESC
+\end{verbatim}
+is translated into:
+\begin{verbatim}
+[
+  { "$project": { "s": "$Service" } },
+  { "$unwind": "$s" },
+  { "$addFields": { "b": "$s.Broker", "c": "$s.Channel" } },
+  { "$unwind": { "path": "$b",
+                 "preserveNullAndEmptyArrays": true } },
+  { "$unwind": { "path": "$c",
+                 "preserveNullAndEmptyArrays": true } },
+  { "$group": { "_id": { "protocol": "$b.protocol" },
+                "channelCount": { "$sum": 1 } } },
+  { "$project": { "_id": 0,
+                  "protocol": "$_id.protocol",
+                  "channelCount": 1 } },
+  { "$match": { "$expr": { "$gt": [ "$channelCount", 2 ] } } },
+  { "$sort": { "channelCount": -1 } },
+  { "$project": { "_id": 0,
+                  "protocol": 1,
+                  "channelCount": "$channelCount" } },
+  ... result-shaping stages ...
+]
+\end{verbatim}
+
+\section*{C.4\quad Pattern matching with LIKE}
+The query
+\begin{verbatim}
+SELECT s.title FROM Service s WHERE s.title LIKE "%Sensor%"
+\end{verbatim}
+is translated into:
+\begin{verbatim}
+[
+  { "$project": { "s": "$Service" } },
+  { "$unwind": "$s" },
+  { "$replaceRoot": { "newRoot": "$s" } },
+  { "$match": { "title": { "$regex": "^.*Sensor.*$",
+                            "$options": "s" } } },
+  { "$project": { "_id": 0, "title": 1 } },
+  ... result-shaping stages ...
+]
+\end{verbatim}
+The \texttt{LIKE} pattern is compiled into a regular expression: the \texttt{\%} wildcard becomes \texttt{.*} and a \texttt{\_} wildcard becomes a single-character \texttt{.}\ metacharacter. Because a regular-expression match of this form cannot be served by an ordinary index, this condition is not emitted as an early match in Step~3.
+
+\section*{C.5\quad Semantic query with reasoning}
+The query
+\begin{verbatim}
+SELECT sc.schemaName
+FROM SchemaDefinition sc
+WHERE sc.x-kindOf = "https://schema.org/Organization"
+\end{verbatim}
+is translated into:
+\begin{verbatim}
+[
+  { "$project": { "sc": "$Service.SchemaDefinition" } },
+  { "$unwind": "$sc" },
+  { "$unwind": "$sc" },
+  { "$replaceRoot": { "newRoot": "$sc" } },
+  { "$match": { "$or": [
+    { "x-refersTo": { "$in": [
+        "https://schema.org/Company",
+        "https://schema.org/Store"
+      ] } },
+    { "x-kindOf": { "$in": [
+        "https://schema.org/Company",
+        "https://schema.org/Store"
+      ] } }
+  ] } },
+  { "$project": { "_id": 0, "schemaName": 1 } },
+  ... result-shaping stages ...
+]
+\end{verbatim}
+The reasoner expands \textit{Organization} to its subclasses in the loaded Schema.org subset, namely \textit{Company} and \textit{Store}. The condition is applied across both the \texttt{x-refersTo} and \texttt{x-kindOf} fields.
+
+\section*{C.6\quad Range condition with BETWEEN}
+The query
+\begin{verbatim}
+SELECT sc.schemaName, sp.propertyName
+FROM Service s JOIN SchemaDefinition sc ON s
+              JOIN SchemaProperty sp ON sc
+WHERE sp.minLength BETWEEN 1 AND 10
+\end{verbatim}
+is translated into:
+\begin{verbatim}
+[
+  { "$match": {
+    "Service.SchemaDefinition.SchemaProperty.minLength":
+      { "$gte": 1, "$lte": 10 }
+  } },
+  { "$project": { "s": "$Service" } },
+  { "$unwind": "$s" },
+  { "$addFields": { "sc": "$s.SchemaDefinition" } },
+  { "$unwind": { "path": "$sc",
+                 "preserveNullAndEmptyArrays": true } },
+  { "$addFields": { "sp": "$sc.SchemaProperty" } },
+  { "$unwind": { "path": "$sp",
+                 "preserveNullAndEmptyArrays": true } },
+  { "$match": { "sp.minLength": { "$gte": 1, "$lte": 10 } } },
+  { "$project": { "_id": 0,
+                  "sc@schemaName":    "$sc.schemaName",
+                  "sp@propertyName":  "$sp.propertyName" } },
+  ... result-shaping stages ...
+]
+\end{verbatim}
+
+\section*{C.7\quad Content-type wildcard expansion}
+The query
+\begin{verbatim}
+SELECT m.name
+FROM Service s JOIN Channel c ON s JOIN Message m ON c
+WHERE m.contentType = "application/json"
+\end{verbatim}
+is translated into:
+\begin{verbatim}
+[
+  { "$match": {
+    "Service.Channel.Message.contentType": { "$in": [
+      "application/json", "application/*", "*/*"
+    ] }
+  } },
+  { "$project": { "s": "$Service" } },
+  { "$unwind": "$s" },
+  { "$addFields": { "c": "$s.Channel" } },
+  { "$unwind": { "path": "$c",
+                 "preserveNullAndEmptyArrays": true } },
+  { "$addFields": { "m": "$c.Message" } },
+  { "$unwind": { "path": "$m",
+                 "preserveNullAndEmptyArrays": true } },
+  { "$match": { "m.contentType": { "$in": [
+      "application/json", "application/*", "*/*"
+    ] } } },
+  { "$project": { "_id": 0, "m@name": "$m.name" } },
+  ... result-shaping stages ...
+]
+\end{verbatim}
+An equality condition on a \texttt{contentType} field is expanded into an \texttt{\$in} set that also contains the wildcard variants of the media type, so that a message declared as \texttt{application/json} is matched by a query for \texttt{application/json}, \texttt{application/*} or \texttt{*/*}. The expansion is applied both to the early match and to the match on the flattened alias.
+
+
+
+
+% ════════════════════════════════════════════════════════════════════════════
+% BIBLIOGRAPHY
+% ════════════════════════════════════════════════════════════════════════════
+\begin{thebibliography}{9}
+
+\bibitem{apostolakis2022}
+I.~Apostolakis, \textit{Simple querying service for OpenAPI descriptions with Semantic Web extensions}, Diploma Thesis, School of Electrical and Computer Engineering, Technical University of Crete, May 2022.
+
+\bibitem{asyncapi}
+AsyncAPI Initiative, \textit{AsyncAPI Specification, Version 2.6.0}, \url{https://www.asyncapi.com/docs/reference/specification/v2.6.0}, 2022.
+
+\bibitem{asyncapiparser}
+AsyncAPI Initiative, \textit{AsyncAPI Parser JS}, \url{https://github.com/asyncapi/parser-js}, 2022.
+
+\bibitem{pubsub}
+P.~T.~Eugster, P.~A.~Felber, R.~Guerraoui and A.~M.~Kermarrec, \textit{The many faces of publish/subscribe}, ACM Computing Surveys, vol.~35, no.~2, pp.~114--131, 2003.
+
+\bibitem{fielding2000}
+R.~T.~Fielding, \textit{Architectural Styles and the Design of Network-based Software Architectures}, PhD Thesis, University of California, Irvine, 2000.
+
+\bibitem{bernerslee2001}
+T.~Berners-Lee, J.~Hendler and O.~Lassila, \textit{The Semantic Web}, Scientific American, vol.~284, no.~5, pp.~34--43, 2001.
+
+\bibitem{schemaorg}
+Schema.org Community Group, \textit{Schema.org}, \url{https://schema.org}, 2011.
+
+\bibitem{oaql}
+N.~Mainas and E.~G.M.~Petrakis, \textit{OAQL: A Query Language for OpenAPI Service Descriptions}, IEEE International Conference on Web Services (ICWS), 2021.
+
+\bibitem{apisguru}
+APIs.guru, \textit{OpenAPI Directory}, \url{https://apis.guru}, 2022.
+
+\bibitem{swaggerhub}
+SmartBear Software, \textit{SwaggerHub}, \url{https://swagger.io/tools/swaggerhub/}, 2022.
+
+\bibitem{nodejs}
+OpenJS Foundation, \textit{Node.js}, \url{https://nodejs.org}, 2009.
+
+\bibitem{expressjs}
+OpenJS Foundation, \textit{Express --- Fast, unopinionated, minimalist web framework for Node.js}, \url{https://expressjs.com}, 2010.
+
+\bibitem{mongodb}
+MongoDB Inc., \textit{MongoDB Manual, Version 6.0}, \url{https://www.mongodb.com/docs/manual/}, 2022.
+
+\bibitem{nosqlcomparison}
+E.~Tang and Y.~Fan, \textit{Performance Comparison between Five NoSQL Databases}, in 2016 7th International Conference on Cloud Computing and Big Data (CCBD), pp.~105--109, 2016.
+
+\bibitem{neo4jcomparison}
+L.~G.~Wiseso, M.~Imrona and A.~Alamsyah, \textit{Performance Analysis of Neo4j, MongoDB, and PostgreSQL on 2019 National Election Big Data Management Database}, in 2020 6th International Conference on Science in Information Technology (ICSITech), pp.~91--96, 2020.
+
+\bibitem{oasl}
+N.~Mainas and E.~G.M.~Petrakis, \textit{OASL: SPARQL Query Language for OpenAPI Ontologies}, in Service-Oriented Computing (ICSOC), 2022.
+
+\bibitem{graphql}
+GraphQL Foundation, \textit{GraphQL Specification}, \url{https://spec.graphql.org/}, 2021.
+
+\bibitem{jsonpath}
+S.~G{\"o}ssner, \textit{JSONPath --- XPath for JSON}, \url{https://goessner.net/articles/JsonPath/}, 2007.
+
+\bibitem{jsoniq}
+J.~Robie, G.~Fourny, M.~Brantner, D.~Florescu, T.~Westmann and M.~Zaharioudakis, \textit{JSONiq: The JSON Query Language}, \url{https://www.jsoniq.org/}, 2018.
+
+\end{thebibliography}
+
+\end{document}

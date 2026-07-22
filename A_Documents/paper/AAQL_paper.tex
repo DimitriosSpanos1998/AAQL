@@ -1,0 +1,727 @@
+%% ============================================================================
+%%  AAQL: A Query Language for AsyncAPI Descriptions with Semantic Web Extensions
+%%  Journal-style manuscript (Elsevier elsarticle), modelled on the OAQL2 paper
+%%  (Apostolakis, Mainas & Petrakis, Information Systems 117, 2023, 102241).
+%%
+%%  Condensed from the Diploma Thesis of D. Spanos (TUC, 2026).
+%%  Requires the elsarticle document class (ships with most TeX distributions).
+%% ============================================================================
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\usepackage{listings}
+\definecolor{navybox}{RGB}{28,54,90}
+
+\lstset{basicstyle=\ttfamily\footnotesize, breaklines=true, columns=fullflexible,
+        keepspaces=true, frame=none, xleftmargin=1em}
+
+\journal{Information Systems}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{AAQL: A Query Language for AsyncAPI Descriptions\\ with Semantic Web Extensions}
+
+\author[tuc]{Dimitrios Spanos}
+\author[tuc]{Euripides G.M.\ Petrakis\corref{cor}}
+\ead{petrakis@intelligence.tuc.gr}
+\author[tuc]{Ioannis Apostolakis}
+\cortext[cor]{Corresponding author.}
+\address[tuc]{School of Electrical and Computer Engineering,
+  Technical University of Crete (TUC), Chania 73100, Greece}
+
+\begin{abstract}
+We introduce AsyncAPI Query Language (AAQL), an SQL-like language for querying
+AsyncAPI documents. AsyncAPI is a widely adopted standard for the description of
+event-driven and message-driven services, based on JSON or YAML\@. A Web service
+capable of executing AAQL queries is implemented. The service stores metadata
+for each AsyncAPI document and executes the queries on metadata to avoid the
+overhead of expensive join operations. It builds indexes to speed up queries,
+handles composite Schema objects, and uses reasoning to support searching on
+semantic models referred to by AsyncAPI properties. The run-time performance of
+AAQL has been assessed experimentally on a large database of 20{,}332 service
+descriptions assembled from the SwaggerHub public catalogue. AAQL adopts and
+extends the design of OAQL2, a query language for OpenAPI, to the event-driven
+domain, introducing new tables such as \emph{Broker}, \emph{Channel},
+\emph{Message} and \emph{MessageContent} that reflect the structure of AsyncAPI
+specifications. To the best of our knowledge, there is no prior structured query
+language designed specifically for AsyncAPI\@. All other query methods are not
+aware of AsyncAPI structure and require the user to be familiar with the
+peculiarities of its syntax, resulting in long, complicated queries.
+\end{abstract}
+
+\begin{keyword}
+AsyncAPI \sep query language \sep event-driven architecture \sep
+semantic annotations \sep MongoDB \sep service discovery
+\end{keyword}
+
+\end{frontmatter}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+Web services are published on the Web by various software vendors and cloud
+providers, so that they can be discovered and used by software developers.
+Standardising the technologies for publishing and discovering services is of
+crucial importance for their adoption and market success. Modern distributed
+systems are increasingly built around \emph{event-driven} architectures, in
+which services interact asynchronously through message brokers and channels,
+following the publish/subscribe pattern~\cite{pubsub}, instead of issuing direct
+HTTP calls. Examples include real-time notifications, Internet of Things (IoT)
+sensor pipelines, financial transaction streams and live chat applications,
+communicating over protocols such as MQTT, AMQP, Kafka and WebSockets.
+
+The AsyncAPI Specification~\cite{asyncapi} is the state-of-the-art standard for
+describing such services. Just as OpenAPI describes RESTful services, AsyncAPI
+describes the channels, messages, brokers and Schemas of event-driven services,
+in JSON or YAML\@. As the number of publicly available AsyncAPI descriptions
+grows, it becomes increasingly difficult for a developer or system integrator to
+search through them and locate services that match specific criteria --- for
+example, services using a particular protocol, exposing a certain channel, or
+defining messages with a specific schema structure. A system is therefore needed
+that can search AsyncAPI documents in a structured and efficient way, and that is
+fast, easy to use, and does not require in-depth knowledge of an AsyncAPI
+document's internal structure.
+
+We introduce AAQL (AsyncAPI Query Language), an SQL-like language for searching
+in AsyncAPI documents, together with a Web service that stores AsyncAPI
+descriptions and executes AAQL queries over them. To optimise performance, the
+service stores metadata for each document in a structured form in a MongoDB
+database. AAQL queries are translated into MongoDB aggregation pipelines and
+executed on this metadata to speed up the search and to facilitate the execution
+of complex join queries. The service also supports \emph{semantic annotations}
+that disambiguate the meaning of AsyncAPI Schema properties, and allows queries
+that reason over concept hierarchies defined in external ontologies such as
+Schema.org~\cite{schemaorg}.
+
+AAQL is inspired by OAQL2~\cite{apostolakis2023}, a query language previously
+developed for OpenAPI documents. While OAQL2 targets RESTful services, AAQL is
+designed for the event-driven domain and introduces new concepts, such as
+\emph{Broker}, \emph{Channel}, \emph{Message} and \emph{MessageContent}, that
+reflect the structure of AsyncAPI specifications. The main contributions of this
+work are:
+\begin{itemize}
+  \item A relational view of AsyncAPI descriptions in the form of twelve virtual
+    tables that map the objects of an AsyncAPI document to a queryable model,
+    including the broker-, channel- and message-related tables specific to the
+    event-driven domain.
+  \item The AAQL query language, providing SQL-like syntax with joins, grouping,
+    aggregation, ordering and a rich set of filtering operators, together with
+    support for the semantic annotations of AsyncAPI\@.
+  \item A query translation algorithm that converts an AAQL query into a single
+    MongoDB aggregation pipeline, including an early-match optimisation that
+    exploits collection-level indexes, and a reasoner that expands semantic
+    conditions over a concept hierarchy.
+  \item A working Web service, evaluated on 20{,}332 AsyncAPI descriptions,
+    demonstrating almost real-time performance even for complex queries
+    combining more than one property.
+\end{itemize}
+
+The remainder of the paper is organised as follows. Section~\ref{sec:background}
+presents related work and background on AsyncAPI and the Semantic Web\@.
+Section~\ref{sec:tables} describes the tables of AAQL\@.
+Section~\ref{sec:language} presents the query language and its grammar.
+Section~\ref{sec:implementation} describes the implementation, the metadata
+format and the query translation algorithm. Section~\ref{sec:evaluation}
+reports the experimental evaluation, and Section~\ref{sec:conclusions} concludes.
+
+% ============================================================================
+\section{Related work and background}
+\label{sec:background}
+
+\subsection{AsyncAPI}
+AsyncAPI~\cite{asyncapi} is an open-source specification for defining
+event-driven APIs, created to fill the gap left by OpenAPI, which targets only
+RESTful services. An AsyncAPI document is written in JSON or YAML and describes:
+the \emph{Info} (general metadata), the \emph{Servers} (the message brokers to
+which clients connect, with their URL, protocol and security configuration), the
+\emph{Channels} (named communication pathways, each with publish and/or
+subscribe operations), the \emph{Messages} (the payloads transmitted over
+channels, with a schema, content type and optional headers) and the
+\emph{Components} (reusable definitions referenced elsewhere). AsyncAPI is
+protocol-agnostic: the same document structure is used regardless of whether the
+underlying protocol is MQTT, AMQP, Kafka or WebSockets, which makes it a suitable
+foundation for a generic query system such as AAQL\@. In contrast to REST, where
+communication is synchronous and tightly coupled over HTTP, event-driven
+architectures are asynchronous and loosely coupled through a broker, with native
+support for real-time applications.
+
+\subsection{Semantic annotations}
+A human reading an AsyncAPI document understands the semantics of its elements
+from their names and descriptions; a machine, however, needs an explicit
+declaration. For this purpose AAQL adopts, for AsyncAPI documents, the six
+extension properties that were introduced for OpenAPI in
+OAQL2~\cite{apostolakis2023}, listed in Table~\ref{tab:annotations}. When a
+description is inserted, the metadata extractor recognises these properties and
+stores them as ordinary fields of the corresponding table entries, so that each
+of them can appear in the \texttt{WHERE} clause of a query.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Property} & \textbf{Applies to} & \textbf{Meaning} \\
+\midrule
+\emph{x-refersTo} & Schema & concept a Schema element refers to \\
+\emph{x-kindOf} & Schema & a specialisation of a concept \\
+\emph{x-operationType} & Channel & semantic type of the channel operation \\
+\emph{x-mapsTo} & Schema & a semantically equivalent element \\
+\emph{x-collectionOn} & Schema & property holding a collection of items \\
+\emph{x-onResource} & Tag & the Schema (resource) the tag annotates \\
+\bottomrule
+\end{tabular}
+\caption{Semantic annotation extensions supported in AAQL.}
+\label{tab:annotations}
+\end{table}
+
+The values of \emph{x-refersTo}, \emph{x-kindOf} and \emph{x-operationType} are
+URIs of concepts in a semantic model, such as \texttt{schema.org/Person}. Of the
+six properties, only \emph{x-kindOf} triggers reasoning: because it declares that
+an element is a \emph{specialisation} of a concept, a query on \emph{x-kindOf}
+must also return elements annotated with any subclass of the queried concept.
+The Semantic Web~\cite{bernerslee2001} provides the machinery for this:
+ontologies expressed in RDF/OWL declare classes and the \texttt{rdfs:subClassOf}
+relation between them, and a reasoner computes, for any concept, the transitive
+and reflexive closure of that relation --- the complete set of its subclasses.
+In this work, Schema.org~\cite{schemaorg} serves as the primary ontology; a
+curated subset of its class hierarchy is loaded when the service starts.
+
+\subsection{Related work}
+OAQL~\cite{oaql} was one of the first query languages designed specifically for
+OpenAPI documents, mapping OpenAPI fields to a set of virtual tables; it was
+limited in syntax completeness and performance. OAQL2~\cite{apostolakis2023}
+extended OAQL with a more complete SQL-like syntax, support for semantic
+annotations and an improved query translation algorithm based on MongoDB
+aggregation pipelines; it defines 18 tables that cover most fields of an OpenAPI
+document. AAQL builds directly on the design principles of OAQL2 and adapts them
+to the AsyncAPI domain. OASL~\cite{oasl} approaches the same problem from the
+Semantic Web side, representing OpenAPI descriptions as an RDF ontology and
+querying them with SPARQL, at the cost of requiring the user to learn SPARQL and
+the underlying ontology; AAQL instead keeps a familiar SQL-like surface and
+performs reasoning internally during query translation.
+
+General-purpose JSON query languages such as JSONPath~\cite{jsonpath} and
+JSONiq~\cite{jsoniq}, and the native query language of MongoDB, could in
+principle search AsyncAPI documents, but they are unaware of AsyncAPI structure:
+the user must know exactly where each piece of information resides and write long
+expressions to reach it. For instance, finding all services that define a channel
+using MQTT requires, in raw MongoDB, an aggregation of the form
+\begin{lstlisting}
+aggregate([
+ {"$project":{"service":"$$ROOT",
+   "srv":{"$objectToArray":"$servers"}}},
+ {"$unwind":"$srv"},
+ {"$match":{"srv.v.protocol":"mqtt"}},
+ {"$replaceRoot":{"newRoot":"$service"}}])
+\end{lstlisting}
+whereas in AAQL the same search is expressed as
+\texttt{SELECT s.title FROM Service s JOIN Broker b ON s WHERE b.protocol =
+"mqtt"}, without any knowledge of how brokers are nested inside the document.
+GraphQL~\cite{graphql} serves a different purpose: it exposes the data of a
+single API rather than searching a catalogue of descriptions. Registries such as
+APIs.guru~\cite{apisguru} and SwaggerHub~\cite{swaggerhub}, and the AsyncAPI
+tooling (e.g.\ AsyncAPI Studio), offer only keyword search or single-document
+editing. To the best of our knowledge, no prior work has proposed a structured
+query language designed specifically for AsyncAPI documents.
+
+% ============================================================================
+\section{Tables in AAQL}
+\label{sec:tables}
+AAQL organises the contents of an AsyncAPI document into twelve \emph{virtual}
+tables, listed in Table~\ref{tab:tables}. The tables are virtual in the sense
+that they do not exist as separate physical collections in the database: each
+AsyncAPI description is stored as a single nested document, and a table is
+materialised only at query time, when the AAQL engine unwinds the corresponding
+nested array. This is what allows a join between two tables to be expressed as
+the flattening of an embedded array rather than as a join across separate
+collections (Section~\ref{sec:implementation}). Each table has one entry per
+occurrence of the corresponding element across all stored documents; the
+\texttt{serviceId} field present in every child table references the \texttt{id}
+of the parent \texttt{Service}.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lp{5.6cm}@{}}
+\toprule
+\textbf{Table} & \textbf{Maps} \\
+\midrule
+\texttt{Service} & \texttt{info}, \texttt{externalDocs}, general metadata \\
+\texttt{Broker}$^\star$ & the \texttt{servers} object (message brokers) \\
+\texttt{Channel}$^\star$ & the \texttt{channels} object \\
+\texttt{Message}$^\star$ & publish/subscribe operations of a channel \\
+\texttt{MessageContent}$^\star$ & payload encoding/serialisation details \\
+\texttt{SchemaDefinition} & named and inline JSON Schema objects \\
+\texttt{SchemaProperty} & properties of object schemas \\
+\texttt{SchemaItem} & item schema of array schemas \\
+\texttt{Parameter} & channel path parameters \\
+\texttt{Tag} & tags categorising the service \\
+\texttt{Security} & security schemes \\
+\texttt{SecurityScope} & OAuth2/OIDC scopes \\
+\bottomrule
+\end{tabular}
+\caption{The twelve AAQL tables. Tables marked $^\star$ are new in AAQL and have
+no counterpart in the OpenAPI-oriented OAQL2, reflecting the event-driven
+domain.}
+\label{tab:tables}
+\end{table}
+
+The tables form a hierarchy that mirrors the nesting of an AsyncAPI document
+(Figure~\ref{fig:hierarchy}). The \texttt{Service} table sits at the root; its
+direct children are \texttt{Broker}, \texttt{Channel}, \texttt{SchemaDefinition},
+\texttt{Tag} and \texttt{Security}. A \texttt{Channel} contains \texttt{Message}
+and \texttt{Parameter} entries, a \texttt{Message} contains a
+\texttt{MessageContent} entry, a \texttt{SchemaDefinition} contains
+\texttt{SchemaProperty} and \texttt{SchemaItem} entries, and a \texttt{Security}
+scheme contains \texttt{SecurityScope} entries. These parent--child
+relationships are the only relationships along which tables may be joined. In
+addition, each \texttt{Message} embeds the \texttt{SchemaDefinition} describing
+its payload (dashed arrow in Figure~\ref{fig:hierarchy}), so that a query can
+filter simultaneously on message properties and on payload-schema fields within
+a single pipeline. The choice of the \texttt{Broker}, \texttt{Channel},
+\texttt{Message} and \texttt{MessageContent} tables reflects the event-driven
+nature of AsyncAPI: whereas a query language for OpenAPI is organised around HTTP
+requests and responses, the central concepts of an AsyncAPI description are the
+brokers a service connects to, the channels over which messages flow, and the
+messages themselves.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={rectangle, rounded corners=2pt, minimum height=0.55cm,
+    align=center, font=\scriptsize\sffamily\bfseries, fill=navybox,
+    text=white, inner sep=3pt},
+  arr/.style={-{Stealth[length=4pt]}, semithick, black!60},
+  ref/.style={-{Stealth[length=4pt]}, semithick, black!45, dashed}]
+\node[box](service) at (3.6,0){Service};
+\node[box](tag) at (-1.4,-1.6){Tag};
+\node[box](broker) at (0.4,-1.6){Broker};
+\node[box](channel) at (2.4,-1.6){Channel};
+\node[box](schema) at (5.2,-1.6){SchemaDef.};
+\node[box](sec) at (8.2,-1.6){Security};
+\node[box](param) at (1.2,-3.2){Parameter};
+\node[box](msg) at (3.2,-3.2){Message};
+\node[box](sprop) at (5.0,-3.2){SchemaProp.};
+\node[box](sitem) at (7.2,-3.2){SchemaItem};
+\node[box](scope) at (8.7,-3.2){SecScope};
+\node[box](mc) at (3.2,-4.6){MsgContent};
+\draw[arr](service)--(tag); \draw[arr](service)--(broker);
+\draw[arr](service)--(channel); \draw[arr](service)--(schema);
+\draw[arr](service)--(sec);
+\draw[arr](channel)--(param); \draw[arr](channel)--(msg);
+\draw[arr](schema)--(sprop); \draw[arr](schema)--(sitem);
+\draw[arr](sec)--(scope); \draw[arr](msg)--(mc);
+\draw[ref](msg)--(schema);
+\end{tikzpicture}}
+\caption{The AAQL table hierarchy. Solid arrows show parent--child containment;
+the dashed arrow indicates that \texttt{Message} embeds the
+\texttt{SchemaDefinition} describing its payload.}
+\label{fig:hierarchy}
+\end{figure}
+
+% ============================================================================
+\section{The AAQL query language}
+\label{sec:language}
+AAQL is designed with a syntax very close to SQL, so that a user who already
+knows SQL can use it easily. A query consists of the usual clauses:
+\texttt{SELECT} (with optional \texttt{DISTINCT} and the aggregation functions
+\texttt{COUNT}, \texttt{SUM}, \texttt{AVG}, \texttt{MIN}, \texttt{MAX}),
+\texttt{FROM} (with \texttt{JOIN}), and the optional \texttt{WHERE},
+\texttt{GROUP BY}, \texttt{HAVING}, \texttt{ORDER BY} and \texttt{LIMIT} clauses.
+
+\paragraph{Joins.}
+Unlike SQL, where a join may connect any two tables on any pair of comparable
+columns, the joins of AAQL are \emph{predefined}: the only permitted joins are
+the parent--child relationships of the hierarchy, and each is hardwired into the
+system together with the exact location of the child inside its parent. A join is
+written as a chain that starts with the \texttt{FROM} table and appends one table
+per \texttt{JOIN}; the \texttt{ON} clause simply names the parent table to which
+the new table is attached, and contains no key comparison, because the join
+condition is already known to the system. The tables of a query therefore always
+form a tree rooted at the \texttt{FROM} table. All joins use left-join semantics:
+a parent with no matching children still appears in the result, with the child
+fields taking \texttt{NULL} (omitted from the returned JSON). This is the
+desirable behaviour for a search system, where a description should not become
+undiscoverable simply because an optional section is missing.
+
+\paragraph{Filtering.}
+The \texttt{WHERE} clause supports the comparison operators \texttt{=},
+\texttt{<>}, \texttt{<}, \texttt{<=}, \texttt{>}, \texttt{>=}, combined with
+\texttt{AND}, \texttt{OR}, \texttt{XOR} and \texttt{NOT}, and the special
+operators \texttt{LIKE}, \texttt{IN}, \texttt{BETWEEN}, \texttt{IS NULL} and
+\texttt{CONTAINS}\@. It also supports conditions on the semantic annotation
+fields: a query on \emph{x-kindOf} triggers reasoning, so that it also returns
+entries annotated with a subclass of the queried concept; the remaining
+annotations are matched without reasoning. As an example, the query
+\begin{lstlisting}
+SELECT b.protocol, COUNT(*) AS cnt
+FROM Service s JOIN Broker b ON s JOIN Channel c ON s
+GROUP BY b.protocol
+HAVING COUNT(*) > 2
+ORDER BY cnt DESC
+\end{lstlisting}
+counts the channels per broker protocol and returns the protocols with more than
+two channels, ordered by count.
+
+\subsection{Grammar}
+\label{sec:bnf}
+The BNF grammar of AAQL is summarised below (lexical rules such as
+\emph{identifier} and \emph{value} are elided for brevity):
+\begin{lstlisting}
+query      ::= queryBody [orderByClause] [limitClause]
+queryBody  ::= selectClause fromClause [whereClause]
+               [groupByClause [havingClause]]
+selectClause ::= SELECT [DISTINCT] field {, field}
+               | SELECT aggFunc(field) [alias] ...
+fromClause ::= FROM table [alias]
+               {JOIN table [alias] ON parent}
+whereClause::= WHERE condition
+condition  ::= field op value | field op field
+             | field IN (value {, value}) | field IN field
+             | field BETWEEN value AND value
+             | field IS [NOT] NULL | field LIKE value
+             | field CONTAINS value | (condition)
+             | condition (AND|OR|XOR) condition
+             | NOT condition
+aggFunc    ::= COUNT | SUM | AVG | MIN | MAX
+op         ::= = | <> | != | < | > | <= | >=
+\end{lstlisting}
+The hyphen is permitted inside identifiers so that the semantic extension fields
+(\texttt{x-refersTo}, \texttt{x-kindOf}, \emph{etc.}) can be written as field
+names; this introduces no ambiguity, since AAQL defines no arithmetic
+subtraction operator.
+
+% ============================================================================
+\section{Implementation}
+\label{sec:implementation}
+The system is implemented in JavaScript on the Node.js runtime~\cite{nodejs},
+with an Express.js~\cite{expressjs} Web server and a MongoDB~\cite{mongodb}
+database accessed through the official driver. Although AAQL is syntactically
+close to SQL, a NoSQL document store was chosen for two reasons. First, to avoid
+the cost of joins: the AAQL tables have the same hierarchical structure as an
+AsyncAPI description, so storing a description as a single nested JSON document
+keeps this structure intact and turns joins between tables into \texttt{\$unwind}
+operations on embedded arrays rather than joins across separate tables. Second,
+to support loosely typed fields of unbounded size (e.g.\ a \texttt{default} value
+or an \texttt{enum} list), which a document store accommodates without a
+predefined schema. Comparative studies report MongoDB among the fastest stores
+for document-oriented workloads~\cite{nosqlcomparison,neo4jcomparison}. AsyncAPI
+documents are validated and parsed with the official
+\texttt{@asyncapi/parser}~\cite{asyncapiparser}; the lexer, parser and query
+translator are implemented from scratch. Figure~\ref{fig:architecture} shows the
+overall architecture: the server serves query, insertion and retrieval requests
+against two MongoDB collections, one holding the metadata objects and one holding
+the original descriptions.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize\sffamily,
+  box/.style={rectangle, rounded corners=2pt, draw=navybox, fill=navybox!12,
+    minimum width=1.9cm, minimum height=0.7cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white, minimum width=1.9cm,
+    minimum height=0.7cm, align=center},
+  arr/.style={-{Stealth[length=5pt]}, semithick, black!70}]
+\node[box](meta) at (0,0){\texttt{metadata}};
+\node[box](orig) at (0,-1.5){\texttt{originals}};
+\node[box](trans) at (3,0){Translator};
+\node[box](ins) at (3,-1.0){Insertion};
+\node[box](retr) at (3,-2.0){Retrieval};
+\node[io](q) at (6.3,0){AAQL query};
+\node[io](d) at (6.3,-1.0){AsyncAPI doc};
+\node[io](id) at (6.3,-2.0){id};
+\draw[arr](q)--(trans); \draw[arr](d)--(ins); \draw[arr](id)--(retr);
+\draw[arr](trans)--(meta); \draw[arr](ins)--(meta);
+\draw[arr](ins)--(orig); \draw[arr](retr)--(orig);
+\node at (0,0.65){\bfseries MongoDB}; \node at (3,0.65){\bfseries Server};
+\end{tikzpicture}}
+\caption{Architecture of the AAQL service.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Metadata object}
+\label{sec:metadata}
+The system does not query the raw AsyncAPI documents. Much of their information
+is stored as object \emph{keys} rather than values (channel, message, schema and
+server names are keys), which makes the path to a nested field depend on those
+keys and makes indexing impractical; moreover, the same information may appear in
+different places or forms, and the structure differs between the 2.x and 3.0
+versions. To avoid paying this cost on every query, the work is done once, at
+insertion: the system extracts the information from each description and stores it
+as a single \emph{metadata object} --- a JSON document with a fixed nested
+structure that mirrors the twelve tables, in which \texttt{\$ref} references are
+resolved, composite schemas are normalised, and the 2.x and 3.0 forms are
+unified. Because every field then lives at a known, predefined path, the metadata
+objects can be traversed by MongoDB aggregation pipelines and indexed on these
+nested paths. All AAQL queries are executed on the metadata objects.
+
+Insertion proceeds in five steps: version detection (2.x or 3.0); extraction of
+the twelve flat arrays, resolving \texttt{\$ref} references and merging composite
+schemas (\texttt{allOf}, \texttt{anyOf}, \texttt{oneOf}); assembly of the nested
+metadata document; storage of both the metadata object and the original; and
+index update. Two guards bound the produced object: a reference on the current
+resolution path aborts the branch (preventing infinite expansion of circular
+references), and a shared component is fully expanded only once. Composite Schema
+objects are simplified into one or more \emph{simple} objects so that queries
+check for the presence of key--value pairs rather than perform full validation:
+\texttt{allOf} is merged into the parent, \texttt{oneOf} produces one object per
+branch, \texttt{anyOf} is merged like \texttt{allOf} to avoid a combinatorial
+explosion (erring on the side of completeness), \texttt{not} is omitted, and
+\texttt{if}/\texttt{then}/\texttt{else} is rewritten as a \texttt{oneOf} of
+\texttt{allOf} and normalised with the same rules.
+
+\subsection{Query translation}
+\label{sec:translation}
+Each AAQL query is translated into a single MongoDB aggregation pipeline in four
+steps (Figure~\ref{fig:pipeline}). Step~1 translates the \texttt{FROM} clause
+into \texttt{\$project}, \texttt{\$unwind} and \texttt{\$addFields} stages that
+extract and flatten the nested arrays, with \texttt{preserveNullAndEmptyArrays}
+implementing left-join semantics. Step~2 translates the \texttt{WHERE} clause
+into a \texttt{\$match} stage, operator by operator; a condition on
+\emph{x-kindOf} first invokes the reasoner to obtain all subclasses of the
+queried concept and is then translated to an \texttt{\$in} over the expanded URI
+set. Step~3 is the key optimisation: an \emph{early match} on the full nested
+paths of the metadata document is placed at the very beginning of the pipeline,
+before any \texttt{\$unwind}, so that collection-level indexes can discard
+non-matching documents before the expensive unwind operations begin. Step~4
+translates \texttt{SELECT}, \texttt{GROUP BY}, \texttt{ORDER BY} and
+\texttt{LIMIT} into \texttt{\$project}, \texttt{\$group}, \texttt{\$sort} and
+\texttt{\$limit} stages. Field aliases that contain a dot are stored with the dot
+replaced by an \texttt{@} character (MongoDB forbids dots in field names) and
+restored when results are formatted.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize\sffamily,
+  box/.style={rectangle, rounded corners=2pt, draw=navybox, fill=navybox!12,
+    minimum width=1.6cm, minimum height=0.75cm, align=center},
+  arr/.style={-{Stealth[length=5pt]}, semithick, black!70}]
+\node[box](s1) at (0,0){Step 1\\ \texttt{FROM}};
+\node[box](s2) at (2.1,0){Step 2\\ \texttt{WHERE}};
+\node[box](s3) at (4.2,0){Step 3\\ early match};
+\node[box](s4) at (6.3,0){Step 4\\ \texttt{SELECT}\ldots};
+\draw[arr](s1)--(s2); \draw[arr](s2)--(s3); \draw[arr](s3)--(s4);
+\end{tikzpicture}}
+\caption{The four-step translation of an AAQL query into a MongoDB pipeline.}
+\label{fig:pipeline}
+\end{figure}
+
+\paragraph{Indexing.}
+The system creates single-field (multikey) indexes on the nested document paths
+queried by the early match, for example \texttt{Service.Broker.protocol} and
+\texttt{Service.Channel.name}. For the twelve tables this produces 39 indexes,
+occupying about 10\,MB\@. Indexed fields are the \emph{identifying} and
+\emph{categorical} fields of each table (foreign keys, names, and values such as
+\texttt{protocol}, \texttt{type}, \texttt{contentType} and \texttt{operation});
+descriptive, free-text and low-selectivity fields are left unindexed. The indexes
+are single-field rather than compound because AAQL queries are ad hoc and no
+fixed multi-field access pattern exists; a compound index would also meet the
+MongoDB limitation that at most one indexed field may be array-valued.
+
+% ============================================================================
+\section{Evaluation}
+\label{sec:evaluation}
+The benchmark dataset was assembled from the SwaggerHub public catalogue, which
+at the time of evaluation contained 1{,}030 publicly available AsyncAPI
+descriptions (AsyncAPI 2.6 and 3.0). A dedicated generator produced a larger,
+production-scale dataset of 20{,}332 documents. MongoDB stores them in a single
+collection of 188\,MB (about 1.9\,GB of logical data, compressed by WiredTiger),
+with 39 nested-path indexes of about 10\,MB\@. Execution time is measured
+end-to-end, from the HTTP request until the results are sent to the client, and
+includes both translation and pipeline execution; translation time is negligible
+(under 2\,ms) except when the reasoner is invoked. Four factors govern query
+cost: the existence of an index on the queried field, the number of documents
+passing through the pipeline, the sorting of results, and reasoning for
+\emph{x-kindOf} queries.
+
+\paragraph{Indexes.}
+For a selective equality condition on a joined field, the early match is served
+by an index scan (\texttt{IXSCAN}) instead of a collection scan
+(\texttt{COLLSCAN}). Table~\ref{tab:indexes} shows representative results. Indexes
+provide a speedup of roughly 1.8--6.3$\times$ for selective equality conditions
+on joined fields, and no measurable benefit for \texttt{LIKE}/regular-expression
+conditions, \texttt{ORDER BY} queries, or non-selective queries whose cost is
+dominated by the intermediate result size.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Query} & \textbf{No index} & \textbf{Index} & \textbf{Speedup} \\
+\midrule
+\texttt{protocol = "mqtt"} & 253\,ms & 40\,ms & 6.3$\times$ \\
+\texttt{protocol + host} & 82\,ms & 20\,ms & 4.1$\times$ \\
+\texttt{channel name} & 124\,ms & 54\,ms & 2.3$\times$ \\
+\texttt{protocol = "amqp"} & 124\,ms & 69\,ms & 1.8$\times$ \\
+\texttt{title LIKE "\%API\%"} & 732\,ms & 678\,ms & 1.1$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Effect of indexes on selective filters over joined fields
+(20{,}332 documents).}
+\label{tab:indexes}
+\end{table}
+
+\paragraph{Result-set size and sorting.}
+The dominant cost factor is the size of the intermediate result set. Simple
+selective queries complete in well under 200\,ms; a three-table join producing
+144{,}300 rows takes about 2.8\,s, and a five-table join producing 465{,}438 rows
+about 5\,s\@. The most expensive case is \texttt{ORDER BY}: the sort is performed
+in memory, after the field-renaming stages, and cannot use a collection-level
+index, so a plain \texttt{ORDER BY} over the 20{,}332 services rises from 1.7\,s
+to 43.9\,s. A two-phase evaluation strategy (retrieving matching identifiers
+first, then running the full pipeline only on them) gave no consistent benefit at
+this scale, being slower on 10 of 12 queries. Semantic queries on
+\emph{x-refersTo} cost as much as an ordinary selective query over the schema
+table (about 700\,ms for 2{,}148 results), while \emph{x-kindOf} pays an
+additional cost for the reasoner's expansion of the concept hierarchy.
+
+\paragraph{Comparison with OAQL2.}
+To make the comparison with OAQL2 as direct as possible, AAQL was also measured
+on a collection of 10{,}000 descriptions, matching the OAQL2 dataset size
+(Table~\ref{tab:oaql2}). At equal scale, simple and semantic queries are of the
+same order of magnitude as OAQL2, and \texttt{ORDER BY} exhibits the same cost
+profile in both systems, since it is dominated by the in-memory sort. Multi-table
+joins remain more expensive in AAQL, which is consistent with the analysis above:
+their cost is governed by the size of the intermediate result set. The two
+systems thus exhibit the same performance profile --- fast selective queries,
+expensive sorts, and multi-table joins whose cost grows with the intermediate
+result size --- confirming that the single-collection, aggregation-pipeline
+design transfers well from the RESTful to the event-driven domain.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Query category} & \textbf{AAQL} & \textbf{AAQL} & \textbf{OAQL2} \\
+ & \textbf{20{,}332} & \textbf{10{,}000} & \textbf{10{,}000} \\
+\midrule
+Simple field (rare value) & 84--166 & 55 & 70--129 \\
+Simple field (common) & 154--1{,}666 & 192 & 275 \\
+Multi-table JOIN (3 tables) & 2{,}768 & 1{,}908 & 129--174 \\
+Semantic (\emph{x-refersTo}) & 701 & 338 & 186 \\
+\texttt{ORDER BY} & 43{,}861 & 28{,}981 & 21{,}000 \\
+\bottomrule
+\end{tabular}
+\caption{Execution time (ms) of AAQL vs.\ OAQL2. OAQL2 figures are for 10{,}000
+OpenAPI descriptions~\cite{apostolakis2023}; the two systems ran on different
+datasets and hardware, so the comparison is indicative.}
+\label{tab:oaql2}
+\end{table}
+
+% ============================================================================
+\section{Conclusions and future work}
+\label{sec:conclusions}
+We presented AAQL, an SQL-like query language for searching in AsyncAPI
+documents, together with a Web service that stores AsyncAPI metadata in MongoDB
+and executes AAQL queries against it. The main contributions are: a set of twelve
+virtual tables mapping an AsyncAPI document to a queryable relational model,
+extending the OAQL2 approach to the event-driven domain; the AAQL language, with
+full SQL-like syntax including \texttt{JOIN}, \texttt{GROUP BY}, \texttt{HAVING}
+and \texttt{ORDER BY}, plus semantic-annotation operators; a four-step
+translation to a MongoDB aggregation pipeline with an early-match optimisation
+that leverages indexes; and support for both AsyncAPI 2.x and 3.0 documents. On
+20{,}332 descriptions, simple queries complete in under 200\,ms and complex
+multi-table queries in 2--5\,s, with indexing giving up to a 6.3$\times$ speedup
+for selective filters. The performance is comparable to that of OAQL2 on OpenAPI,
+confirming that the design transfers well to event-driven APIs.
+
+Several directions remain open. The dominant bottleneck, in-memory sorting after
+field renaming, could be mitigated by storing a pre-projected, flattened copy of
+each document so that indexes can serve sorts, or by performing the ordering in
+the service's own code. The two-phase strategy may become advantageous at
+significantly larger dataset sizes. Reasoning is currently triggered only by
+\emph{x-kindOf}; extending it so that any query condition referencing a concept
+URI can be expanded would broaden semantic search. Finally, full AsyncAPI 3.0
+coverage, support for domain-specific ontologies beyond Schema.org, and
+integration with a public AsyncAPI registry would further increase the
+applicability of the system.
+
+% ============================================================================
+\begin{thebibliography}{99}
+
+\bibitem{apostolakis2023}
+I.~Apostolakis, N.~Mainas, E.G.M.~Petrakis, OAQL2: A query language for OpenAPI,
+Information Systems 117 (2023) 102241.
+
+\bibitem{asyncapi}
+AsyncAPI Initiative, AsyncAPI Specification, Version 2.6.0,
+\url{https://www.asyncapi.com/docs/reference/specification/v2.6.0}, 2022.
+
+\bibitem{asyncapiparser}
+AsyncAPI Initiative, AsyncAPI Parser JS,
+\url{https://github.com/asyncapi/parser-js}, 2022.
+
+\bibitem{pubsub}
+P.T.~Eugster, P.A.~Felber, R.~Guerraoui, A.M.~Kermarrec, The many faces of
+publish/subscribe, ACM Computing Surveys 35 (2) (2003) 114--131.
+
+\bibitem{bernerslee2001}
+T.~Berners-Lee, J.~Hendler, O.~Lassila, The Semantic Web, Scientific American
+284 (5) (2001) 34--43.
+
+\bibitem{schemaorg}
+Schema.org Community Group, Schema.org, \url{https://schema.org}, 2011.
+
+\bibitem{oaql}
+N.~Mainas, E.G.M.~Petrakis, OAQL: A Query Language for OpenAPI Service
+Descriptions, in: IEEE International Conference on Web Services (ICWS), 2021.
+
+\bibitem{apisguru}
+APIs.guru, OpenAPI Directory, \url{https://apis.guru}, 2022.
+
+\bibitem{swaggerhub}
+SmartBear Software, SwaggerHub, \url{https://swagger.io/tools/swaggerhub/}, 2022.
+
+\bibitem{nodejs}
+OpenJS Foundation, Node.js, \url{https://nodejs.org}, 2009.
+
+\bibitem{expressjs}
+OpenJS Foundation, Express --- Fast, unopinionated, minimalist web framework for
+Node.js, \url{https://expressjs.com}, 2010.
+
+\bibitem{mongodb}
+MongoDB Inc., MongoDB Manual, Version 6.0,
+\url{https://www.mongodb.com/docs/manual/}, 2022.
+
+\bibitem{nosqlcomparison}
+E.~Tang, Y.~Fan, Performance Comparison between Five NoSQL Databases, in: 7th
+Int. Conf. on Cloud Computing and Big Data (CCBD), 2016, pp.~105--109.
+
+\bibitem{neo4jcomparison}
+L.G.~Wiseso, M.~Imrona, A.~Alamsyah, Performance Analysis of Neo4j, MongoDB, and
+PostgreSQL, in: 6th Int. Conf. on Science in Information Technology (ICSITech),
+2020, pp.~91--96.
+
+\bibitem{oasl}
+N.~Mainas, E.G.M.~Petrakis, OASL: SPARQL Query Language for OpenAPI Ontologies,
+in: Service-Oriented Computing (ICSOC), 2022.
+
+\bibitem{graphql}
+GraphQL Foundation, GraphQL Specification, \url{https://spec.graphql.org/}, 2021.
+
+\bibitem{jsonpath}
+S.~G{\"o}ssner, JSONPath --- XPath for JSON,
+\url{https://goessner.net/articles/JsonPath/}, 2007.
+
+\bibitem{jsoniq}
+J.~Robie, G.~Fourny, M.~Brantner, D.~Florescu, T.~Westmann, M.~Zaharioudakis,
+JSONiq: The JSON Query Language, \url{https://www.jsoniq.org/}, 2018.
+
+\end{thebibliography}
+
+\end{document}

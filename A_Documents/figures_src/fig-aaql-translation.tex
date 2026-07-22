@@ -1,0 +1,44 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\definecolor{navybox}{RGB}{28,54,90}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  box/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=2.3cm, minimum height=0.95cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white,
+             minimum width=2.3cm, minimum height=0.95cm, align=center},
+  phasebox/.style={rectangle, rounded corners=3pt, draw=violet!55, fill=violet!12,
+                   minimum width=2.7cm, minimum height=1.1cm, align=center},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt, line cap=round},
+  dash/.style={-{Stealth[length=7pt,width=6pt]}, line width=0.9pt, black!55,
+               dashed, rounded corners=4pt},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt, align=center}
+]
+\node[io]  (q)     at (0,0)  {AAQL\\query};
+\node[box] (lex)   at (3,0)  {Lexer};
+\node[box] (par)   at (6,0)  {Parser};
+\node[box] (tr)    at (9,0)  {Translator};
+\node[box] (mongo) at (12,0) {MongoDB\\execution};
+\node[io]  (res)   at (15,0) {Results};
+\draw[arr] (q.east)     -- (lex.west);
+\draw[arr] (lex.east)   -- node[lbl,above]{tokens}   (par.west);
+\draw[arr] (par.east)   -- node[lbl,above]{AST}       (tr.west);
+\draw[arr] (tr.east)    -- node[lbl,above]{pipeline}  (mongo.west);
+\draw[arr] (mongo.east) -- node[lbl,above]{documents} (res.west);
+\node[phasebox] (s1) at (2.4,-3.3)  {Step 1\\FROM clause};
+\node[phasebox] (s2) at (6.0,-3.3)  {Step 2\\WHERE clause};
+\node[phasebox] (s3) at (9.6,-3.3)  {Step 3\\early match};
+\node[phasebox] (s4) at (13.4,-3.3) {Step 4\\SELECT \&\\ORDER BY};
+\draw[arr] (s1.east) -- (s2.west);
+\draw[arr] (s2.east) -- (s3.west);
+\draw[arr] (s3.east) -- (s4.west);
+\node[lbl,left=2pt of s1]  {AST};
+\node[lbl,right=2pt of s4] {MongoDB\\pipeline};
+\draw[draw=violet!55, dashed, rounded corners=5pt] (0.7,-4.4) rectangle (15.0,-2.2);
+\node[font=\small\bfseries, violet!60] at (7.8,-2.0) {QueryTranslator.translate()};
+\draw[dash] (tr.south) -- (9,-2.0);
+\end{tikzpicture}
+\end{document}

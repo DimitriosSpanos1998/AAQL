@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Environment / secrets
+.env
+*.pem
+*.key
+id_rsa
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Generated / large test data
+B_Code/asyncapi-mongo-lab/test-data/asyncapi-test-*.json
+!B_Code/asyncapi-mongo-lab/test-data/asyncapi-test-100.json
+
+# LaTeX build artefacts
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.bbl
+*.blg
+
+# OS
+.DS_Store
+Thumbs.db
+~$*

@@ -1,0 +1,40 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  stage/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+                minimum width=2.3cm, minimum height=1.0cm, align=center},
+  io/.style={rectangle, draw=black!45, fill=white,
+             minimum width=2.3cm, minimum height=1.0cm, align=center},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt, align=center},
+  note/.style={font=\small\sffamily, black!70, align=center}
+]
+% ── without early match ──
+\node[note, anchor=west] at (-1.2,1.5) {\textbf{Without early match}};
+\node[io]    (a0) at (0,0)    {20{,}332 stored\\documents};
+\node[stage] (a1) at (4.8,0)  {\$unwind\\stages};
+\node[stage] (a2) at (9.6,0)  {\$match\\on aliases};
+\node[io]    (a3) at (13.8,0) {results};
+\draw[arr] (a0.east) -- node[lbl,above=3pt]{COLLSCAN} (a1.west);
+\draw[arr] (a1.east) -- node[lbl,above=3pt]{every entry\\expanded} (a2.west);
+\draw[arr] (a2.east) -- (a3.west);
+\node[note, anchor=west] at (18.6,0) {253\,ms};
+% ── with early match ──
+\node[note, anchor=west] at (-1.2,-2.3) {\textbf{With early match}};
+\node[io]    (b0) at (0,-3.8)    {20{,}332 stored\\documents};
+\node[stage] (b1) at (4.2,-3.8)  {early \$match\\(nested path)};
+\node[io]    (b2) at (8.2,-3.8)  {matching\\documents only};
+\node[stage] (b3) at (11.8,-3.8) {\$unwind\\stages};
+\node[stage] (b4) at (14.8,-3.8) {\$match};
+\node[io]    (b5) at (17.6,-3.8) {results};
+\draw[arr] (b0.east) -- node[lbl,above=3pt]{IXSCAN} (b1.west);
+\draw[arr] (b1.east) -- (b2.west);
+\draw[arr] (b2.east) -- (b3.west);
+\draw[arr] (b3.east) -- (b4.west);
+\draw[arr] (b4.east) -- (b5.west);
+\node[note, anchor=west] at (18.6,-3.8) {40\,ms};
+\end{tikzpicture}
+\end{document}

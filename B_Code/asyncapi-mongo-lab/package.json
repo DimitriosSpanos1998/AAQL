@@ -1,0 +1,47 @@
+{
+  "name": "asyncapi-mongo-lab",
+  "version": "1.0.0",
+  "description": "AsyncAPI Query Language (AAQL) — query engine and metadata store for AsyncAPI descriptions",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node scripts/bootstrap-and-start.js",
+    "server": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "query": "node src/query-cli.js",
+    "test": "jest --passWithNoTests",
+    "generate-test-data": "node scripts/generate-test-data.js",
+    "load-test-data": "node scripts/load-test-data.js",
+    "setup-indexes": "node scripts/setup-indexes.js",
+    "clean-db": "node scripts/clean-db.js",
+    "setup-data": "npm run generate-test-data -- 5000 && npm run load-test-data && npm run setup-indexes"
+  },
+  "keywords": [
+    "asyncapi",
+    "mongodb",
+    "learning",
+    "lab",
+    "document-database",
+    "api-specification"
+  ],
+  "author": "AsyncAPI MongoDB Lab",
+  "license": "MIT",
+  "dependencies": {
+    "@asyncapi/converter": "^1.0.0",
+    "@asyncapi/parser": "^2.0.0",
+    "dotenv": "^16.0.0",
+    "express": "^4.18.0",
+    "fs-extra": "^11.0.0",
+    "mongodb": "^6.0.0",
+    "winston": "^3.8.0",
+    "yaml": "^2.0.0"
+  },
+  "devDependencies": {
+    "baseline-browser-mapping": "^2.9.19",
+    "jest": "^29.0.0",
+    "nodemon": "^3.0.0",
+    "supertest": "^7.2.2"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

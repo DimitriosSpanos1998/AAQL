@@ -1,0 +1,42 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\definecolor{navybox}{RGB}{28,54,90}
+\begin{document}
+\begin{tikzpicture}[
+  box/.style={
+    rectangle, rounded corners=3pt,
+    minimum height=0.7cm, align=center,
+    font=\Large\sffamily\bfseries,
+    fill=navybox, text=white,
+    draw=black!40, inner sep=6pt
+  },
+  arr/.style={-{Stealth[length=6pt,width=6pt]}, thick, black!60},
+  ref/.style={-{Stealth[length=6pt,width=6pt]}, thick, black!45, dashed}
+]
+\node[box] (service) at (4.0, 0) {Service};
+\node[box] (tag)      at (-4.5,-2.5) {Tag};
+\node[box] (broker)   at (-2.0,-2.5) {Broker};
+\node[box] (channel)  at ( 1.5,-2.5) {Channel};
+\node[box] (schemadef)at ( 9.2,-2.5) {SchemaDefinition};
+\node[box] (security) at (15.5,-2.5) {Security};
+\node[box] (parameter)at ( 0.0,-5.0) {Parameter};
+\node[box] (message)  at ( 3.2,-5.0) {Message};
+\node[box] (schemaprop)at( 7.5,-5.0) {SchemaProp};
+\node[box] (schemaitem)at(11.5,-5.0) {SchemaItem};
+\node[box] (secscope) at (16.5,-5.0) {SecurityScope};
+\node[box] (msgcontent)at( 3.2,-7.5) {MessageContent};
+\draw[arr] (service) -- (tag);
+\draw[arr] (service) -- (broker);
+\draw[arr] (service) -- (channel);
+\draw[arr] (service) -- (schemadef);
+\draw[arr] (service) -- (security);
+\draw[arr] (channel) -- (parameter);
+\draw[arr] (channel) -- (message);
+\draw[arr] (schemadef) -- (schemaprop);
+\draw[arr] (schemadef) -- (schemaitem);
+\draw[arr] (security) -- (secscope);
+\draw[arr] (message) -- (msgcontent);
+\draw[ref] (message) -- (schemadef);
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,28 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  concept/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+                  minimum width=2.4cm, minimum height=0.85cm, align=center,
+                  font=\ttfamily\small},
+  queried/.style={rectangle, rounded corners=3pt, draw=black!50, dashed, fill=white,
+                  minimum width=2.4cm, minimum height=0.85cm, align=center,
+                  font=\ttfamily\small},
+  arr/.style={-{Stealth[length=6pt,width=6pt]}, line width=0.9pt, black!60},
+  lbl/.style={font=\small\sffamily, black!70, align=center}
+]
+\node[queried] (person) at (0,0) {Person};
+\node[concept] (emp)  at (-5.4,-2.2) {Employee};
+\node[concept] (cust) at (-1.8,-2.2) {Customer};
+\node[concept] (user) at ( 1.8,-2.2) {User};
+\node[concept] (auth) at ( 5.4,-2.2) {Author};
+\draw[arr] (emp.north)  -- node[lbl,left,pos=0.45]{\scriptsize rdfs:subClassOf} (person.south);
+\draw[arr] (cust.north) -- (person.south);
+\draw[arr] (user.north) -- (person.south);
+\draw[arr] (auth.north) -- (person.south);
+\node[lbl] at (0,1.15) {queried concept --- dropped, since \texttt{x-kindOf}\\asks for a strict specialisation};
+\node[lbl] at (0,-3.35) {expanded set --- matched with \texttt{\$in} against\\both \texttt{x-refersTo} and \texttt{x-kindOf}};
+\end{tikzpicture}
+\end{document}

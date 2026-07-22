@@ -1,0 +1,36 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\definecolor{navybox}{RGB}{28,54,90}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  svc/.style={rectangle, rounded corners=3pt, draw=violet!60, fill=violet!22,
+              minimum width=2.6cm, minimum height=0.95cm, align=center},
+  chan/.style={rectangle, rounded corners=3pt, draw=violet!55, fill=white,
+               minimum width=3.6cm, minimum height=0.8cm, align=center,
+               font=\ttfamily\small},
+  arr/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, black!75,
+              rounded corners=4pt},
+  lbl/.style={font=\small\sffamily, fill=white, inner sep=1.5pt}
+]
+% ─── broker with two channels ───
+\draw[rounded corners=5pt, draw=violet!55, fill=violet!8] (4.2,-3.1) rectangle (9.4,0.9);
+\node[font=\bfseries] at (6.8,0.55) {Message broker};
+\node[chan] (c1) at (6.8,-0.6) {sensors/temperature};
+\node[chan] (c2) at (6.8,-2.2) {orders/created};
+% ─── publishers ───
+\node[svc] (p1) at (0.8,-0.6) {Temperature\\sensor};
+\node[svc] (p2) at (0.8,-2.2) {Order\\service};
+% ─── subscribers ───
+\node[svc] (s1) at (12.9,0.2)  {Dashboard};
+\node[svc] (s2) at (12.9,-1.4) {Alerting\\service};
+\node[svc] (s3) at (12.9,-3.0) {Billing\\service};
+\draw[arr] (p1.east) -- node[lbl,above]{publish} (c1.west);
+\draw[arr] (p2.east) -- node[lbl,above]{publish} (c2.west);
+\draw[arr] (c1.east) -- node[lbl,above,pos=0.45]{deliver} (s1.west);
+\draw[arr] (c1.east) -- (s2.west);
+\draw[arr] (c2.east) -- (s2.west);
+\draw[arr] (c2.east) -- (s3.west);
+\end{tikzpicture}
+\end{document}
